@@ -17,4 +17,8 @@ for gz in fixtures/blocks/*.dat.gz; do
   fi
 done
 
+# Build Go binary
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+echo "Building chainlens binary..."
+(cd "$SCRIPT_DIR/chainlens" && go build -o chainlens .)
 echo "Setup complete"
