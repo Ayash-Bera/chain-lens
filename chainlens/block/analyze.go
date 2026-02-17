@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"chainlens/encoding"
 	"chainlens/tx"
@@ -43,6 +44,8 @@ func AnalyzeBlockFile(blkPath, revPath, xorPath string) error {
 	if len(blocks) != len(undos) {
 		return fmt.Errorf("block count (%d) != undo count (%d)", len(blocks), len(undos))
 	}
+
+	sortBlocksByHeight(blocks)
 
 	os.MkdirAll("out", 0755)
 
@@ -95,6 +98,8 @@ func AnalyzeBlockFileReturn(blkPath, revPath, xorPath string) ([]*types.BlockRep
 	if len(blocks) != len(undos) {
 		return nil, fmt.Errorf("block count (%d) != undo count (%d)", len(blocks), len(undos))
 	}
+
+	sortBlocksByHeight(blocks)
 
 	var reports []*types.BlockReport
 	for i, blk := range blocks {
@@ -470,6 +475,18 @@ func buildBlockTxReport(rawTx *tx.RawTx, undoTx UndoTx) (*types.TxReport, error)
 		Vout:            voutEntries,
 		Warnings:        warnings,
 	}, nil
+}
+
+// sortBlocksByHeight sorts blocks by BIP34 coinbase height (ascending).
+// Blocks in blk*.dat may be stored in network receipt order, while undo records
+// in rev*.dat are stored in chain connection order (by height). Sorting blocks
+// by height ensures correct 1:1 alignment with undo records.
+func sortBlocksByHeight(blocks []*RawBlock) {
+	sort.Slice(blocks, func(i, j int) bool {
+		hi, _ := DecodeBIP34Height(blocks[i].Transactions[0].Inputs[0].ScriptSig)
+		hj, _ := DecodeBIP34Height(blocks[j].Transactions[0].Inputs[0].ScriptSig)
+		return hi < hj
+	})
 }
 
 func reverseHex(data []byte) string {
