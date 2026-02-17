@@ -65,6 +65,48 @@ func AnalyzeBlockFile(blkPath, revPath, xorPath string) error {
 	return nil
 }
 
+// AnalyzeBlockFileReturn is like AnalyzeBlockFile but returns reports in memory.
+func AnalyzeBlockFileReturn(blkPath, revPath, xorPath string) ([]*types.BlockReport, error) {
+	xorKey, err := os.ReadFile(xorPath)
+	if err != nil {
+		return nil, fmt.Errorf("reading xor key: %w", err)
+	}
+
+	blkData, err := XORDecode(blkPath, xorKey)
+	if err != nil {
+		return nil, fmt.Errorf("reading block file: %w", err)
+	}
+
+	revData, err := XORDecode(revPath, xorKey)
+	if err != nil {
+		return nil, fmt.Errorf("reading rev file: %w", err)
+	}
+
+	blocks, err := ParseBlkFile(blkData)
+	if err != nil {
+		return nil, fmt.Errorf("parsing block file: %w", err)
+	}
+
+	undos, err := ParseRevFile(revData)
+	if err != nil {
+		return nil, fmt.Errorf("parsing rev file: %w", err)
+	}
+
+	if len(blocks) != len(undos) {
+		return nil, fmt.Errorf("block count (%d) != undo count (%d)", len(blocks), len(undos))
+	}
+
+	var reports []*types.BlockReport
+	for i, blk := range blocks {
+		report, err := analyzeBlock(blk, undos[i])
+		if err != nil {
+			return nil, fmt.Errorf("analyzing block %d: %w", i, err)
+		}
+		reports = append(reports, report)
+	}
+	return reports, nil
+}
+
 func analyzeBlock(blk *RawBlock, undo *BlockUndo) (*types.BlockReport, error) {
 	// Block hash
 	headerHash := encoding.DoubleSHA256(blk.RawHeaderBytes)

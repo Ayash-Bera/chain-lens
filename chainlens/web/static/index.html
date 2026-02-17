@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chain Lens - Bitcoin Analyzer</title>
+<style>
+/* ---- reset & base ---- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0d1117;
+  --surface:   #161b22;
+  --surface2:  #1c2128;
+  --border:    #30363d;
+  --border2:   #21262d;
+  --text:      #e6edf3;
+  --text-muted:#8b949e;
+  --text-dim:  #6e7681;
+  --accent:    #58a6ff;
+  --accent-dim:#1f6feb;
+  --green:     #3fb950;
+  --green-dim: #0f3d1a;
+  --orange:    #d29922;
+  --orange-dim:#2d1f00;
+  --red:       #f85149;
+  --red-dim:   #3d0f0f;
+  --blue:      #58a6ff;
+  --blue-dim:  #0d2340;
+  --purple:    #bc8cff;
+  --purple-dim:#1e0f3d;
+  --gray:      #6e7681;
+  --gray-dim:  #161b22;
+  --radius:    6px;
+  --radius-lg: 10px;
+  --mono:      'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', monospace;
+}
+
+html { font-size: 14px; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* ---- layout ---- */
+.app-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.logo {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-icon {
+  width: 24px;
+  height: 24px;
+  background: var(--accent-dim);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--accent);
+  font-weight: 800;
+  font-family: var(--mono);
+}
+
+.health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gray);
+  margin-left: auto;
+  transition: background 0.3s;
+}
+.health-dot.ok   { background: var(--green); }
+.health-dot.fail { background: var(--red); }
+
+/* ---- tabs ---- */
+.tab-bar {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 24px;
+}
+
+.tab-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 12px 16px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tab-panel { display: none; padding: 24px; max-width: 1200px; margin: 0 auto; }
+.tab-panel.active { display: block; }
+
+/* ---- forms ---- */
+.form-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+
+textarea, input[type="text"] {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  padding: 10px 12px;
+  resize: vertical;
+  transition: border-color 0.15s;
+}
+
+textarea:focus, input[type="text"]:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+textarea { min-height: 140px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.btn-primary {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: #1f6feb;
+}
+.btn-primary:hover { background: #163257; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary {
+  background: var(--surface2);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+.btn-secondary:hover { background: var(--border2); color: var(--text); }
+
+/* ---- file upload ---- */
+.file-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.file-input-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.file-input-label:hover { border-color: var(--accent); color: var(--text); }
+.file-input-label.has-file { border-color: var(--green); color: var(--green); }
+.file-input-label input[type="file"] { display: none; }
+
+.file-name-display {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- cards / sections ---- */
+.section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.section-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-body { padding: 16px; }
+
+/* ---- stat cards ---- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.stat-card {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.stat-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+
+.stat-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  font-family: var(--mono);
+  word-break: break-all;
+}
+
+.stat-value.accent { color: var(--accent); }
+.stat-value.green  { color: var(--green); }
+.stat-value.orange { color: var(--orange); }
+
+/* ---- id display ---- */
+.id-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.id-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.id-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.id-value {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--text);
+  word-break: break-all;
+  background: var(--surface2);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border2);
+}
+
+/* ---- flow diagram ---- */
+.flow-diagram {
+  display: flex;
+  gap: 0;
+  align-items: stretch;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+
+.flow-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+  flex: 1;
+}
+
+.flow-col-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.flow-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  flex: 0 0 80px;
+  padding: 0 4px;
+  position: relative;
+}
+
+.flow-tx-node {
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 8px 4px;
+  writing-mode: vertical-lr;
+  transform: rotate(180deg);
+  letter-spacing: 0.1em;
+}
+
+.flow-arrows-left, .flow-arrows-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  min-width: 24px;
+  flex: 0 0 24px;
+  color: var(--border);
+  font-size: 1rem;
+}
+
+.flow-node {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  transition: border-color 0.15s;
+}
+.flow-node:hover { border-color: var(--accent); }
+
+.flow-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.flow-node-amount {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.flow-node-addr {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+/* ---- script type tags ---- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 20px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.tag-p2pkh      { background: var(--green-dim);  color: var(--green);  border: 1px solid #1b4d22; }
+.tag-p2sh       { background: var(--orange-dim); color: var(--orange); border: 1px solid #5c3d00; }
+.tag-p2wpkh     { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #1f3a5c; }
+.tag-p2wsh      { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #1f3a5c; }
+.tag-p2tr       { background: var(--purple-dim); color: var(--purple); border: 1px solid #3d1f6b; }
+.tag-op_return  { background: var(--gray-dim);   color: var(--gray);   border: 1px solid #30363d; }
+.tag-unknown    { background: var(--gray-dim);   color: var(--gray);   border: 1px solid #30363d; }
+
+/* ---- warnings ---- */
+.warnings-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.warning-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.warn-HIGH_FEE         { background: var(--red-dim);    color: var(--red);    border: 1px solid #5c1f1f; }
+.warn-DUST_OUTPUT      { background: var(--orange-dim); color: var(--orange); border: 1px solid #5c3d00; }
+.warn-RBF_SIGNALING    { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #1f3a5c; }
+.warn-UNKNOWN_OUTPUT_SCRIPT { background: var(--gray-dim); color: var(--gray); border: 1px solid #30363d; }
+
+/* ---- tables ---- */
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--border2);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+thead tr {
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+}
+
+thead th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+tbody tr { border-bottom: 1px solid var(--border2); }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: var(--surface2); }
+
+tbody td {
+  padding: 8px 12px;
+  vertical-align: middle;
+}
+
+.mono { font-family: var(--mono); }
+.truncate {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+/* ---- segwit savings ---- */
+.savings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.progress-bar-wrap {
+  margin-top: 8px;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.progress-track {
+  background: var(--surface2);
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border2);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+
+/* ---- block grid ---- */
+.block-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.block-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.block-card:hover { border-color: var(--accent); background: var(--surface2); }
+
+.block-card-hash {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+
+.block-card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.block-card-key {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+}
+
+.block-card-val {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.block-card-height {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+/* ---- block detail ---- */
+.block-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.back-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.back-btn:hover { border-color: var(--accent); color: var(--text); }
+
+/* ---- script type bar chart ---- */
+.bar-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bar-label {
+  width: 140px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-track {
+  flex: 1;
+  background: var(--surface2);
+  border-radius: 4px;
+  height: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border2);
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  min-width: 2px;
+}
+
+.bar-count {
+  width: 48px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+/* ---- error / empty states ---- */
+.error-box {
+  background: var(--red-dim);
+  border: 1px solid #5c1f1f;
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  color: var(--red);
+  font-size: 0.875rem;
+  margin-bottom: 16px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+}
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--text-muted);
+}
+
+/* ---- misc ---- */
+.row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.mt-8  { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mb-8  { margin-bottom: 8px; }
+.mb-12 { margin-bottom: 12px; }
+.mb-16 { margin-bottom: 16px; }
+
+.text-muted { color: var(--text-muted); }
+.text-dim   { color: var(--text-dim); }
+.text-sm    { font-size: 0.8125rem; }
+.text-xs    { font-size: 0.75rem; }
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border2);
+  margin: 16px 0;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.pill.true  { background: var(--green-dim);  color: var(--green);  border-color: #1b4d22; }
+.pill.false { background: var(--gray-dim);   color: var(--text-dim); }
+
+/* ---- responsive ---- */
+@media (max-width: 640px) {
+  .tab-panel { padding: 16px 12px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .flow-diagram { flex-direction: column; }
+  .flow-center { flex: none; min-width: auto; writing-mode: horizontal-tb; transform: none; padding: 8px 0; }
+  .flow-tx-node { writing-mode: horizontal-tb; transform: none; padding: 4px 12px; }
+  .flow-col { min-width: auto; }
+  .savings-grid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">
+    <div class="logo-icon">BTC</div>
+    Chain Lens
+  </div>
+  <div id="health-dot" class="health-dot" title="API health"></div>
+</header>
+
+<nav class="tab-bar">
+  <button class="tab-btn active" data-tab="tx">Transaction</button>
+  <button class="tab-btn" data-tab="block">Block</button>
+</nav>
+
+<!-- ==================== TRANSACTION TAB ==================== -->
+<div id="tab-tx" class="tab-panel active">
+
+  <div class="section mb-16">
+    <div class="section-header">
+      <span>Fixture Input</span>
+      <div class="row" style="gap:8px;">
+        <label class="file-input-label" id="tx-file-label">
+          Load file
+          <input type="file" id="tx-file-input" accept=".json,application/json">
+        </label>
+      </div>
+    </div>
+    <div class="section-body">
+      <label class="form-label">Fixture JSON</label>
+      <textarea id="tx-input" placeholder='{"raw_tx":"...","prevouts":[...]}'></textarea>
+      <div class="mt-8">
+        <button class="btn btn-primary" id="tx-analyze-btn">Analyze Transaction</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tx-error"></div>
+  <div id="tx-loading" style="display:none;" class="loading-state">
+    <div class="spinner"></div>
+    <span>Analyzing transaction...</span>
+  </div>
+  <div id="tx-result" style="display:none;"></div>
+
+</div>
+
+<!-- ==================== BLOCK TAB ==================== -->
+<div id="tab-block" class="tab-panel">
+
+  <div class="section mb-16">
+    <div class="section-header">Block File Upload</div>
+    <div class="section-body">
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <label class="form-label">blk.dat</label>
+          <div class="file-upload-row">
+            <label class="file-input-label" id="blk-label">
+              Choose blk.dat
+              <input type="file" id="blk-input" accept=".dat">
+            </label>
+            <span class="file-name-display" id="blk-name">no file selected</span>
+          </div>
+        </div>
+        <div>
+          <label class="form-label">rev.dat</label>
+          <div class="file-upload-row">
+            <label class="file-input-label" id="rev-label">
+              Choose rev.dat
+              <input type="file" id="rev-input" accept=".dat">
+            </label>
+            <span class="file-name-display" id="rev-name">no file selected</span>
+          </div>
+        </div>
+        <div>
+          <label class="form-label">xor.dat</label>
+          <div class="file-upload-row">
+            <label class="file-input-label" id="xor-label">
+              Choose xor.dat
+              <input type="file" id="xor-input" accept=".dat">
+            </label>
+            <span class="file-name-display" id="xor-name">no file selected</span>
+          </div>
+        </div>
+      </div>
+      <div class="mt-12">
+        <button class="btn btn-primary" id="block-analyze-btn">Analyze Block</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="block-error"></div>
+  <div id="block-loading" style="display:none;" class="loading-state">
+    <div class="spinner"></div>
+    <span>Analyzing block files (this may take a moment)...</span>
+  </div>
+  <div id="block-result" style="display:none;"></div>
+
+</div>
+
+<script>
+'use strict';
+
+/* =========================================================
+   UTILITIES
+   ========================================================= */
+
+const BTC_SATS = 100_000_000;
+
+function formatAmount(sats) {
+  if (typeof sats !== 'number') sats = Number(sats);
+  if (sats >= BTC_SATS) {
+    const btc = sats / BTC_SATS;
+    return btc.toFixed(8) + ' BTC';
+  }
+  return sats.toLocaleString('en-US') + ' sats';
+}
+
+function formatFeeRate(rate) {
+  if (typeof rate !== 'number') rate = Number(rate);
+  return rate.toFixed(2) + ' sat/vB';
+}
+
+function truncHash(h, n) {
+  if (!h || h.length <= n * 2 + 3) return h;
+  return h.slice(0, n) + '...' + h.slice(-n);
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function scriptTypeClass(t) {
+  if (!t) return 'tag-unknown';
+  const base = t.replace(/^p2sh-/, 'p2sh');
+  if (base.startsWith('p2tr')) return 'tag-p2tr';
+  if (base === 'p2pkh')    return 'tag-p2pkh';
+  if (base === 'p2sh')     return 'tag-p2sh';
+  if (base === 'p2wpkh')   return 'tag-p2wpkh';
+  if (base === 'p2wsh')    return 'tag-p2wsh';
+  if (base === 'op_return') return 'tag-op_return';
+  return 'tag-unknown';
+}
+
+function scriptTypeBar(t) {
+  if (!t) return 'var(--gray)';
+  if (t === 'p2pkh')    return 'var(--green)';
+  if (t.startsWith('p2sh')) return 'var(--orange)';
+  if (t === 'p2wpkh' || t === 'p2wsh') return 'var(--blue)';
+  if (t.startsWith('p2tr')) return 'var(--purple)';
+  if (t === 'op_return') return 'var(--gray)';
+  return 'var(--text-dim)';
+}
+
+function makeTag(type) {
+  const span = el('span', 'tag ' + scriptTypeClass(type));
+  span.textContent = type || 'unknown';
+  return span;
+}
+
+function makePill(val) {
+  const s = String(val);
+  const d = el('span', 'pill ' + s);
+  d.textContent = s;
+  return d;
+}
+
+function clearEl(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+
+function showError(container, msg) {
+  clearEl(container);
+  const box = el('div', 'error-box');
+  box.textContent = msg;
+  container.appendChild(box);
+}
+
+/* =========================================================
+   HEALTH CHECK
+   ========================================================= */
+
+async function checkHealth() {
+  const dot = document.getElementById('health-dot');
+  try {
+    const r = await fetch('/api/health');
+    const j = await r.json();
+    dot.className = 'health-dot ' + (j.ok ? 'ok' : 'fail');
+    dot.title = j.ok ? 'API healthy' : 'API error';
+  } catch {
+    dot.className = 'health-dot fail';
+    dot.title = 'API unreachable';
+  }
+}
+
+checkHealth();
+setInterval(checkHealth, 30000);
+
+/* =========================================================
+   TAB SWITCHING
+   ========================================================= */
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* =========================================================
+   TRANSACTION TAB
+   ========================================================= */
+
+const txInput       = document.getElementById('tx-input');
+const txFileInput   = document.getElementById('tx-file-input');
+const txFileLabel   = document.getElementById('tx-file-label');
+const txAnalyzeBtn  = document.getElementById('tx-analyze-btn');
+const txError       = document.getElementById('tx-error');
+const txLoading     = document.getElementById('tx-loading');
+const txResult      = document.getElementById('tx-result');
+
+txFileInput.addEventListener('change', () => {
+  const file = txFileInput.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    txInput.value = e.target.result;
+    txFileLabel.classList.add('has-file');
+    txFileLabel.childNodes[0].textContent = file.name + ' ';
+  };
+  reader.readAsText(file);
+});
+
+txAnalyzeBtn.addEventListener('click', async () => {
+  clearEl(txError);
+  txResult.style.display = 'none';
+  clearEl(txResult);
+
+  const raw = txInput.value.trim();
+  if (!raw) { showError(txError, 'Paste fixture JSON or load a file first.'); return; }
+
+  let fixture;
+  try { fixture = JSON.parse(raw); }
+  catch (e) { showError(txError, 'Invalid JSON: ' + e.message); return; }
+
+  txAnalyzeBtn.disabled = true;
+  txLoading.style.display = 'flex';
+
+  try {
+    const resp = await fetch('/api/analyze/tx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fixture)
+    });
+    const data = await resp.json();
+    txLoading.style.display = 'none';
+
+    if (!resp.ok || data.ok === false) {
+      const msg = data.error ? (data.error.code + ': ' + data.error.message) : 'Unknown error';
+      showError(txError, msg);
+    } else {
+      renderTxReport(data, txResult);
+      txResult.style.display = 'block';
+    }
+  } catch (e) {
+    txLoading.style.display = 'none';
+    showError(txError, 'Request failed: ' + e.message);
+  } finally {
+    txAnalyzeBtn.disabled = false;
+  }
+});
+
+/* ---------- TX REPORT RENDERER ---------- */
+
+function renderTxReport(r, container) {
+  clearEl(container);
+
+  // --- IDs ---
+  const idSection = el('div', 'section mb-16');
+  const idHeader = el('div', 'section-header');
+  idHeader.textContent = 'Transaction IDs';
+  idSection.appendChild(idHeader);
+
+  const idBody = el('div', 'section-body');
+  const idRow = el('div', 'id-row');
+
+  const txidItem = el('div', 'id-item');
+  const txidLabel = el('span', 'id-label');
+  txidLabel.textContent = 'TXID';
+  const txidVal = el('div', 'id-value');
+  txidVal.textContent = r.txid;
+  txidItem.appendChild(txidLabel);
+  txidItem.appendChild(txidVal);
+  idRow.appendChild(txidItem);
+
+  if (r.wtxid) {
+    const wtItem = el('div', 'id-item');
+    const wtLabel = el('span', 'id-label');
+    wtLabel.textContent = 'WTXID';
+    const wtVal = el('div', 'id-value');
+    wtVal.textContent = r.wtxid;
+    wtItem.appendChild(wtLabel);
+    wtItem.appendChild(wtVal);
+    idRow.appendChild(wtItem);
+  }
+
+  idBody.appendChild(idRow);
+  idSection.appendChild(idBody);
+  container.appendChild(idSection);
+
+  // --- warnings ---
+  if (r.warnings && r.warnings.length > 0) {
+    const wSection = el('div', 'section mb-16');
+    const wHeader = el('div', 'section-header');
+    wHeader.textContent = 'Warnings';
+    wSection.appendChild(wHeader);
+
+    const wBody = el('div', 'section-body');
+    const wList = el('div', 'warnings-list');
+
+    r.warnings.forEach(w => {
+      const badge = el('span', 'warning-badge warn-' + w.code);
+      badge.textContent = w.code.replace(/_/g, ' ');
+      wList.appendChild(badge);
+    });
+    wBody.appendChild(wList);
+    wSection.appendChild(wBody);
+    container.appendChild(wSection);
+  }
+
+  // --- summary stats ---
+  const statsSection = el('div', 'section mb-16');
+  const statsHeader = el('div', 'section-header');
+  statsHeader.textContent = 'Summary';
+  statsSection.appendChild(statsHeader);
+
+  const statsBody = el('div', 'section-body');
+  const statGrid = el('div', 'stat-grid');
+
+  const stats = [
+    { label: 'Fee',       value: formatAmount(r.fee_sats),       cls: 'orange' },
+    { label: 'Fee Rate',  value: formatFeeRate(r.fee_rate_sat_vb), cls: '' },
+    { label: 'Size',      value: r.size_bytes + ' B',             cls: '' },
+    { label: 'Weight',    value: r.weight + ' WU',                cls: '' },
+    { label: 'vBytes',    value: r.vbytes + ' vB',                cls: '' },
+    { label: 'Version',   value: r.version,                       cls: '' },
+    { label: 'Inputs',    value: r.vin.length,                    cls: 'accent' },
+    { label: 'Outputs',   value: r.vout.length,                   cls: 'accent' },
+    { label: 'SegWit',    value: r.segwit ? 'yes' : 'no',         cls: r.segwit ? 'green' : '' },
+    { label: 'RBF',       value: r.rbf_signaling ? 'yes' : 'no', cls: r.rbf_signaling ? 'orange' : '' },
+    { label: 'Total In',  value: formatAmount(r.total_input_sats),  cls: '' },
+    { label: 'Total Out', value: formatAmount(r.total_output_sats), cls: '' },
+  ];
+
+  stats.forEach(s => {
+    const card = el('div', 'stat-card');
+    const lbl = el('div', 'stat-label');
+    lbl.textContent = s.label;
+    const val = el('div', 'stat-value' + (s.cls ? ' ' + s.cls : ''));
+    val.textContent = String(s.value);
+    card.appendChild(lbl);
+    card.appendChild(val);
+    statGrid.appendChild(card);
+  });
+
+  statsBody.appendChild(statGrid);
+
+  // locktime subrow
+  if (r.locktime_type && r.locktime_type !== 'none') {
+    const ltRow = el('div', 'mt-12 text-xs text-muted');
+    ltRow.textContent = 'Locktime: ' + r.locktime_type + ' = ' + r.locktime_value;
+    statsBody.appendChild(ltRow);
+  }
+
+  statsSection.appendChild(statsBody);
+  container.appendChild(statsSection);
+
+  // --- flow diagram ---
+  const flowSection = el('div', 'section mb-16');
+  const flowHeader = el('div', 'section-header');
+  flowHeader.textContent = 'Transaction Flow';
+  flowSection.appendChild(flowHeader);
+
+  const flowBody = el('div', 'section-body');
+  flowBody.appendChild(buildFlowDiagram(r));
+  flowSection.appendChild(flowBody);
+  container.appendChild(flowSection);
+
+  // --- segwit savings ---
+  if (r.segwit_savings) {
+    container.appendChild(buildSegwitSavings(r.segwit_savings));
+  }
+
+  // --- inputs table ---
+  const vinSection = el('div', 'section mb-16');
+  const vinHeader = el('div', 'section-header');
+  vinHeader.textContent = 'Inputs (' + r.vin.length + ')';
+  vinSection.appendChild(vinHeader);
+  const vinBody = el('div', 'section-body');
+  vinBody.appendChild(buildInputsTable(r.vin));
+  vinSection.appendChild(vinBody);
+  container.appendChild(vinSection);
+
+  // --- outputs table ---
+  const voutSection = el('div', 'section mb-16');
+  const voutHeader = el('div', 'section-header');
+  voutHeader.textContent = 'Outputs (' + r.vout.length + ')';
+  voutSection.appendChild(voutHeader);
+  const voutBody = el('div', 'section-body');
+  voutBody.appendChild(buildOutputsTable(r.vout));
+  voutSection.appendChild(voutBody);
+  container.appendChild(voutSection);
+}
+
+/* ---- flow diagram builder ---- */
+
+function buildFlowDiagram(r) {
+  const wrap = el('div', 'flow-diagram');
+
+  // inputs column
+  const inCol = el('div', 'flow-col');
+  const inColLabel = el('div', 'flow-col-label');
+  inColLabel.textContent = 'Inputs';
+  inCol.appendChild(inColLabel);
+
+  r.vin.forEach(inp => {
+    const node = el('div', 'flow-node');
+    const top = el('div', 'flow-node-top');
+    top.appendChild(makeTag(inp.script_type));
+    const amt = el('span', 'flow-node-amount');
+    amt.textContent = formatAmount(inp.prevout.value_sats);
+    top.appendChild(amt);
+    node.appendChild(top);
+    const addr = el('div', 'flow-node-addr');
+    addr.textContent = inp.address ? truncHash(inp.address, 8) : 'unknown';
+    addr.title = inp.address || '';
+    node.appendChild(addr);
+    inCol.appendChild(node);
+  });
+
+  // arrows left
+  const arrowsL = el('div', 'flow-arrows-left');
+  r.vin.forEach(() => {
+    const a = el('div', 'text-dim', '>');
+    arrowsL.appendChild(a);
+  });
+
+  // center TX node
+  const center = el('div', 'flow-center');
+  const txNode = el('div', 'flow-tx-node');
+  txNode.textContent = 'TX';
+  center.appendChild(txNode);
+
+  // arrows right
+  const arrowsR = el('div', 'flow-arrows-right');
+  r.vout.forEach(() => {
+    const a = el('div', 'text-dim', '>');
+    arrowsR.appendChild(a);
+  });
+
+  // outputs column
+  const outCol = el('div', 'flow-col');
+  const outColLabel = el('div', 'flow-col-label');
+  outColLabel.textContent = 'Outputs';
+  outCol.appendChild(outColLabel);
+
+  r.vout.forEach(out => {
+    const node = el('div', 'flow-node');
+    const top = el('div', 'flow-node-top');
+    top.appendChild(makeTag(out.script_type));
+    const amt = el('span', 'flow-node-amount');
+    amt.textContent = formatAmount(out.value_sats);
+    top.appendChild(amt);
+    node.appendChild(top);
+    const addr = el('div', 'flow-node-addr');
+    addr.textContent = out.address ? truncHash(out.address, 8) : (out.script_type === 'op_return' ? 'OP_RETURN' : 'unknown');
+    addr.title = out.address || '';
+    node.appendChild(addr);
+    outCol.appendChild(node);
+  });
+
+  wrap.appendChild(inCol);
+  wrap.appendChild(arrowsL);
+  wrap.appendChild(center);
+  wrap.appendChild(arrowsR);
+  wrap.appendChild(outCol);
+  return wrap;
+}
+
+/* ---- segwit savings ---- */
+
+function buildSegwitSavings(s) {
+  const section = el('div', 'section mb-16');
+  const header = el('div', 'section-header');
+  header.textContent = 'SegWit Savings';
+  section.appendChild(header);
+
+  const body = el('div', 'section-body');
+  const grid = el('div', 'savings-grid');
+
+  [
+    ['Witness Bytes',     s.witness_bytes],
+    ['Non-Witness Bytes', s.non_witness_bytes],
+    ['Total Bytes',       s.total_bytes],
+    ['Weight (actual)',   s.weight_actual + ' WU'],
+    ['Weight (legacy)',   s.weight_if_legacy + ' WU'],
+  ].forEach(([lbl, val]) => {
+    const card = el('div', 'stat-card');
+    const l = el('div', 'stat-label');
+    l.textContent = lbl;
+    const v = el('div', 'stat-value');
+    v.textContent = String(val);
+    card.appendChild(l);
+    card.appendChild(v);
+    grid.appendChild(card);
+  });
+
+  body.appendChild(grid);
+
+  // progress bar
+  const pct = Math.min(100, Math.max(0, s.savings_pct || 0));
+  const pbWrap = el('div', 'progress-bar-wrap');
+  const pbLabel = el('div', 'progress-label');
+  const pbLabelL = el('span');
+  pbLabelL.textContent = 'Savings vs legacy';
+  const pbLabelR = el('span');
+  pbLabelR.textContent = pct.toFixed(1) + '%';
+  pbLabel.appendChild(pbLabelL);
+  pbLabel.appendChild(pbLabelR);
+
+  const pbTrack = el('div', 'progress-track');
+  const pbFill = el('div', 'progress-fill');
+  pbFill.style.width = pct + '%';
+  pbTrack.appendChild(pbFill);
+
+  pbWrap.appendChild(pbLabel);
+  pbWrap.appendChild(pbTrack);
+  body.appendChild(pbWrap);
+
+  section.appendChild(body);
+  return section;
+}
+
+/* ---- inputs table ---- */
+
+function buildInputsTable(vin) {
+  const wrap = el('div', 'table-wrap');
+  const table = el('table');
+
+  const thead = el('thead');
+  const headRow = el('tr');
+  ['#', 'Type', 'Amount', 'Address', 'Prev TXID:Vout', 'Sequence', 'Timelock'].forEach(h => {
+    const th = el('th');
+    th.textContent = h;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = el('tbody');
+  vin.forEach((inp, i) => {
+    const row = el('tr');
+
+    const tdN = el('td');
+    tdN.textContent = i;
+    row.appendChild(tdN);
+
+    const tdType = el('td');
+    tdType.appendChild(makeTag(inp.script_type));
+    row.appendChild(tdType);
+
+    const tdAmt = el('td', 'mono');
+    tdAmt.textContent = formatAmount(inp.prevout.value_sats);
+    row.appendChild(tdAmt);
+
+    const tdAddr = el('td');
+    const addrSpan = el('span', 'mono truncate');
+    addrSpan.textContent = inp.address || '-';
+    addrSpan.title = inp.address || '';
+    tdAddr.appendChild(addrSpan);
+    row.appendChild(tdAddr);
+
+    const tdPrev = el('td');
+    const prevSpan = el('span', 'mono truncate');
+    prevSpan.textContent = truncHash(inp.txid, 8) + ':' + inp.vout;
+    prevSpan.title = inp.txid + ':' + inp.vout;
+    tdPrev.appendChild(prevSpan);
+    row.appendChild(tdPrev);
+
+    const tdSeq = el('td', 'mono');
+    tdSeq.textContent = '0x' + (inp.sequence >>> 0).toString(16).padStart(8, '0');
+    row.appendChild(tdSeq);
+
+    const tdLock = el('td');
+    if (inp.relative_timelock && inp.relative_timelock.enabled) {
+      const rtl = inp.relative_timelock;
+      tdLock.textContent = rtl.type + ' ' + rtl.value;
+    } else {
+      const span = el('span', 'text-dim');
+      span.textContent = '-';
+      tdLock.appendChild(span);
+    }
+    row.appendChild(tdLock);
+
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+/* ---- outputs table ---- */
+
+function buildOutputsTable(vout) {
+  const wrap = el('div', 'table-wrap');
+  const table = el('table');
+
+  const thead = el('thead');
+  const headRow = el('tr');
+  ['#', 'Type', 'Amount', 'Address', 'Script (hex)'].forEach(h => {
+    const th = el('th');
+    th.textContent = h;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = el('tbody');
+  vout.forEach(out => {
+    const row = el('tr');
+
+    const tdN = el('td');
+    tdN.textContent = out.n;
+    row.appendChild(tdN);
+
+    const tdType = el('td');
+    tdType.appendChild(makeTag(out.script_type));
+    row.appendChild(tdType);
+
+    const tdAmt = el('td', 'mono');
+    tdAmt.textContent = formatAmount(out.value_sats);
+    row.appendChild(tdAmt);
+
+    const tdAddr = el('td');
+    const addrSpan = el('span', 'mono truncate');
+    addrSpan.textContent = out.address || (out.script_type === 'op_return' ? 'OP_RETURN' : '-');
+    addrSpan.title = out.address || '';
+    tdAddr.appendChild(addrSpan);
+    row.appendChild(tdAddr);
+
+    const tdScript = el('td');
+    const scriptSpan = el('span', 'mono truncate');
+    const hex = out.script_pubkey_hex || '';
+    scriptSpan.textContent = hex.length > 40 ? hex.slice(0, 40) + '...' : hex;
+    scriptSpan.title = hex;
+    tdScript.appendChild(scriptSpan);
+    row.appendChild(tdScript);
+
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+/* =========================================================
+   BLOCK TAB
+   ========================================================= */
+
+const blkInput        = document.getElementById('blk-input');
+const revInput        = document.getElementById('rev-input');
+const xorInput        = document.getElementById('xor-input');
+const blkLabel        = document.getElementById('blk-label');
+const revLabel        = document.getElementById('rev-label');
+const xorLabel        = document.getElementById('xor-label');
+const blkName         = document.getElementById('blk-name');
+const revName         = document.getElementById('rev-name');
+const xorName         = document.getElementById('xor-name');
+const blockAnalyzeBtn = document.getElementById('block-analyze-btn');
+const blockError      = document.getElementById('block-error');
+const blockLoading    = document.getElementById('block-loading');
+const blockResult     = document.getElementById('block-result');
+
+function wireFileInput(input, label, nameDisplay) {
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file) return;
+    label.classList.add('has-file');
+    nameDisplay.textContent = file.name;
+  });
+}
+
+wireFileInput(blkInput, blkLabel, blkName);
+wireFileInput(revInput, revLabel, revName);
+wireFileInput(xorInput, xorLabel, xorName);
+
+blockAnalyzeBtn.addEventListener('click', async () => {
+  clearEl(blockError);
+  blockResult.style.display = 'none';
+  clearEl(blockResult);
+
+  if (!blkInput.files[0] || !revInput.files[0] || !xorInput.files[0]) {
+    showError(blockError, 'Please select all three files: blk.dat, rev.dat, xor.dat');
+    return;
+  }
+
+  const form = new FormData();
+  form.append('blk', blkInput.files[0]);
+  form.append('rev', revInput.files[0]);
+  form.append('xor', xorInput.files[0]);
+
+  blockAnalyzeBtn.disabled = true;
+  blockLoading.style.display = 'flex';
+
+  try {
+    const resp = await fetch('/api/analyze/block', { method: 'POST', body: form });
+    const data = await resp.json();
+    blockLoading.style.display = 'none';
+
+    if (!resp.ok || (data && data.ok === false)) {
+      const msg = data.error ? (data.error.code + ': ' + data.error.message) : 'Unknown error';
+      showError(blockError, msg);
+    } else {
+      renderBlockList(data, blockResult);
+      blockResult.style.display = 'block';
+    }
+  } catch (e) {
+    blockLoading.style.display = 'none';
+    showError(blockError, 'Request failed: ' + e.message);
+  } finally {
+    blockAnalyzeBtn.disabled = false;
+  }
+});
+
+/* ---- block list ---- */
+
+function renderBlockList(reports, container) {
+  clearEl(container);
+
+  if (!Array.isArray(reports) || reports.length === 0) {
+    const empty = el('div', 'empty-state');
+    empty.textContent = 'No blocks found in these files.';
+    container.appendChild(empty);
+    return;
+  }
+
+  const summary = el('div', 'section mb-16');
+  const summaryHeader = el('div', 'section-header');
+  summaryHeader.textContent = reports.length + ' block' + (reports.length !== 1 ? 's' : '') + ' found';
+  summary.appendChild(summaryHeader);
+  container.appendChild(summary);
+
+  const grid = el('div', 'block-grid mb-16');
+
+  reports.forEach((block, idx) => {
+    const card = el('div', 'block-card');
+
+    const height = el('div', 'block-card-height');
+    height.textContent = 'Block #' + (block.coinbase ? block.coinbase.bip34_height : '?');
+    card.appendChild(height);
+
+    const hashEl = el('div', 'block-card-hash');
+    hashEl.textContent = truncHash(block.block_header ? block.block_header.block_hash : '', 12);
+    hashEl.title = block.block_header ? block.block_header.block_hash : '';
+    card.appendChild(hashEl);
+
+    const rowTx = el('div', 'block-card-row');
+    const keyTx = el('span', 'block-card-key');
+    keyTx.textContent = 'Transactions';
+    const valTx = el('span', 'block-card-val');
+    valTx.textContent = block.tx_count;
+    rowTx.appendChild(keyTx);
+    rowTx.appendChild(valTx);
+    card.appendChild(rowTx);
+
+    if (block.block_stats) {
+      const rowFee = el('div', 'block-card-row');
+      const keyFee = el('span', 'block-card-key');
+      keyFee.textContent = 'Total Fees';
+      const valFee = el('span', 'block-card-val');
+      valFee.textContent = formatAmount(block.block_stats.total_fees_sats);
+      rowFee.appendChild(keyFee);
+      rowFee.appendChild(valFee);
+      card.appendChild(rowFee);
+
+      const rowWeight = el('div', 'block-card-row');
+      const keyWeight = el('span', 'block-card-key');
+      keyWeight.textContent = 'Total Weight';
+      const valWeight = el('span', 'block-card-val');
+      valWeight.textContent = block.block_stats.total_weight + ' WU';
+      rowWeight.appendChild(keyWeight);
+      rowWeight.appendChild(valWeight);
+      card.appendChild(rowWeight);
+    }
+
+    card.addEventListener('click', () => {
+      renderBlockDetail(block, container, reports);
+    });
+
+    grid.appendChild(card);
+  });
+
+  container.appendChild(grid);
+}
+
+/* ---- block detail ---- */
+
+function renderBlockDetail(block, container, allBlocks) {
+  clearEl(container);
+  container.style.display = 'block';
+
+  // back button
+  const detailHeader = el('div', 'block-detail-header');
+  const backBtn = el('button', 'back-btn');
+  backBtn.textContent = 'Back to blocks';
+  backBtn.addEventListener('click', () => {
+    renderBlockList(allBlocks, container);
+  });
+  detailHeader.appendChild(backBtn);
+
+  const hTitle = el('h2');
+  hTitle.style.cssText = 'font-size:1.1rem;font-weight:700;color:var(--text)';
+  hTitle.textContent = 'Block #' + (block.coinbase ? block.coinbase.bip34_height : '?');
+  detailHeader.appendChild(hTitle);
+  container.appendChild(detailHeader);
+
+  // header info section
+  const hSection = el('div', 'section mb-16');
+  const hHeader = el('div', 'section-header');
+  hHeader.textContent = 'Block Header';
+  hSection.appendChild(hHeader);
+
+  const hBody = el('div', 'section-body');
+  const bh = block.block_header;
+  if (bh) {
+    // hash
+    const hashItem = el('div', 'id-item mb-8');
+    const hashLbl = el('span', 'id-label');
+    hashLbl.textContent = 'Block Hash';
+    const hashVal = el('div', 'id-value');
+    hashVal.textContent = bh.block_hash;
+    hashItem.appendChild(hashLbl);
+    hashItem.appendChild(hashVal);
+    hBody.appendChild(hashItem);
+
+    const prevItem = el('div', 'id-item mb-8');
+    const prevLbl = el('span', 'id-label');
+    prevLbl.textContent = 'Prev Block Hash';
+    const prevVal = el('div', 'id-value');
+    prevVal.textContent = bh.prev_block_hash;
+    prevItem.appendChild(prevLbl);
+    prevItem.appendChild(prevVal);
+    hBody.appendChild(prevItem);
+
+    const mrItem = el('div', 'id-item mb-16');
+    const mrLbl = el('span', 'id-label');
+    mrLbl.textContent = 'Merkle Root';
+    const mrVal = el('div', 'id-value');
+    mrVal.textContent = bh.merkle_root;
+    mrItem.appendChild(mrLbl);
+    mrItem.appendChild(mrVal);
+    hBody.appendChild(mrItem);
+
+    const statGrid = el('div', 'stat-grid');
+    [
+      ['Version', bh.version],
+      ['Timestamp', new Date(bh.timestamp * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'],
+      ['Bits', bh.bits],
+      ['Nonce', bh.nonce],
+      ['Merkle Valid', bh.merkle_root_valid ? 'yes' : 'no'],
+      ['Tx Count', block.tx_count],
+    ].forEach(([lbl, val]) => {
+      const card = el('div', 'stat-card');
+      const l = el('div', 'stat-label');
+      l.textContent = lbl;
+      const v = el('div', 'stat-value');
+      v.textContent = String(val);
+      if (lbl === 'Merkle Valid') v.style.color = bh.merkle_root_valid ? 'var(--green)' : 'var(--red)';
+      card.appendChild(l);
+      card.appendChild(v);
+      statGrid.appendChild(card);
+    });
+    hBody.appendChild(statGrid);
+  }
+
+  hSection.appendChild(hBody);
+  container.appendChild(hSection);
+
+  // coinbase
+  if (block.coinbase) {
+    const cbSection = el('div', 'section mb-16');
+    const cbHeader = el('div', 'section-header');
+    cbHeader.textContent = 'Coinbase';
+    cbSection.appendChild(cbHeader);
+
+    const cbBody = el('div', 'section-body');
+    const cbGrid = el('div', 'stat-grid');
+
+    [
+      ['BIP34 Height', block.coinbase.bip34_height],
+      ['Total Output', formatAmount(block.coinbase.total_output_sats)],
+    ].forEach(([lbl, val]) => {
+      const card = el('div', 'stat-card');
+      const l = el('div', 'stat-label');
+      l.textContent = lbl;
+      const v = el('div', 'stat-value accent');
+      v.textContent = String(val);
+      card.appendChild(l);
+      card.appendChild(v);
+      cbGrid.appendChild(card);
+    });
+
+    cbBody.appendChild(cbGrid);
+
+    const scriptItem = el('div', 'id-item mt-12');
+    const scriptLbl = el('span', 'id-label');
+    scriptLbl.textContent = 'Coinbase Script Hex';
+    const scriptVal = el('div', 'id-value');
+    scriptVal.textContent = block.coinbase.coinbase_script_hex;
+    scriptItem.appendChild(scriptLbl);
+    scriptItem.appendChild(scriptVal);
+    cbBody.appendChild(scriptItem);
+
+    cbSection.appendChild(cbBody);
+    container.appendChild(cbSection);
+  }
+
+  // block stats
+  if (block.block_stats) {
+    const bsSection = el('div', 'section mb-16');
+    const bsHeader = el('div', 'section-header');
+    bsHeader.textContent = 'Block Stats';
+    bsSection.appendChild(bsHeader);
+
+    const bsBody = el('div', 'section-body');
+    const bsGrid = el('div', 'stat-grid');
+
+    [
+      ['Total Fees', formatAmount(block.block_stats.total_fees_sats)],
+      ['Total Weight', block.block_stats.total_weight + ' WU'],
+      ['Avg Fee Rate', formatFeeRate(block.block_stats.avg_fee_rate_sat_vb)],
+    ].forEach(([lbl, val]) => {
+      const card = el('div', 'stat-card');
+      const l = el('div', 'stat-label');
+      l.textContent = lbl;
+      const v = el('div', 'stat-value');
+      v.textContent = String(val);
+      card.appendChild(l);
+      card.appendChild(v);
+      bsGrid.appendChild(card);
+    });
+
+    bsBody.appendChild(bsGrid);
+
+    // script type bar chart
+    if (block.block_stats.script_type_summary) {
+      const hr = el('hr', 'divider');
+      bsBody.appendChild(hr);
+
+      const chartLabel = el('div', 'section-header');
+      chartLabel.style.cssText = 'padding:0; border:none; margin-bottom:12px;';
+      chartLabel.textContent = 'Script Type Distribution';
+      bsBody.appendChild(chartLabel);
+
+      bsBody.appendChild(buildScriptTypeChart(block.block_stats.script_type_summary));
+    }
+
+    bsSection.appendChild(bsBody);
+    container.appendChild(bsSection);
+  }
+
+  // transactions table (first 50)
+  if (block.transactions && block.transactions.length > 0) {
+    const txSection = el('div', 'section mb-16');
+    const txHeader = el('div', 'section-header');
+    const shown = Math.min(50, block.transactions.length);
+    txHeader.textContent = 'Transactions (' + shown + ' of ' + block.transactions.length + ')';
+    txSection.appendChild(txHeader);
+
+    const txBody = el('div', 'section-body');
+    txBody.appendChild(buildBlockTxTable(block.transactions.slice(0, 50)));
+    txSection.appendChild(txBody);
+    container.appendChild(txSection);
+  }
+}
+
+/* ---- script type bar chart ---- */
+
+function buildScriptTypeChart(summary) {
+  const types = Object.keys(summary).sort((a, b) => summary[b] - summary[a]);
+  const maxVal = Math.max(1, ...Object.values(summary));
+
+  const chart = el('div', 'bar-chart');
+
+  types.forEach(t => {
+    const count = summary[t];
+    const row = el('div', 'bar-row');
+
+    const labelWrap = el('div', 'bar-label');
+    labelWrap.appendChild(makeTag(t));
+
+    const track = el('div', 'bar-track');
+    const fill = el('div', 'bar-fill');
+    fill.style.width = ((count / maxVal) * 100).toFixed(1) + '%';
+    fill.style.background = scriptTypeBar(t);
+    track.appendChild(fill);
+
+    const countEl = el('div', 'bar-count');
+    countEl.textContent = count.toLocaleString('en-US');
+
+    row.appendChild(labelWrap);
+    row.appendChild(track);
+    row.appendChild(countEl);
+    chart.appendChild(row);
+  });
+
+  return chart;
+}
+
+/* ---- block tx list table ---- */
+
+function buildBlockTxTable(txs) {
+  const wrap = el('div', 'table-wrap');
+  const table = el('table');
+
+  const thead = el('thead');
+  const headRow = el('tr');
+  ['#', 'TXID', 'Inputs', 'Outputs', 'Fee', 'Fee Rate', 'vBytes', 'SegWit'].forEach(h => {
+    const th = el('th');
+    th.textContent = h;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = el('tbody');
+  txs.forEach((tx, i) => {
+    const row = el('tr');
+
+    const tdIdx = el('td', 'text-dim');
+    tdIdx.textContent = i;
+    row.appendChild(tdIdx);
+
+    const tdTxid = el('td');
+    const txidSpan = el('span', 'mono truncate');
+    txidSpan.textContent = truncHash(tx.txid, 10);
+    txidSpan.title = tx.txid;
+    tdTxid.appendChild(txidSpan);
+    row.appendChild(tdTxid);
+
+    const tdIn = el('td', 'mono');
+    tdIn.textContent = tx.vin ? tx.vin.length : '-';
+    row.appendChild(tdIn);
+
+    const tdOut = el('td', 'mono');
+    tdOut.textContent = tx.vout ? tx.vout.length : '-';
+    row.appendChild(tdOut);
+
+    const tdFee = el('td', 'mono');
+    tdFee.textContent = formatAmount(tx.fee_sats);
+    row.appendChild(tdFee);
+
+    const tdRate = el('td', 'mono');
+    tdRate.textContent = typeof tx.fee_rate_sat_vb === 'number' ? formatFeeRate(tx.fee_rate_sat_vb) : '-';
+    row.appendChild(tdRate);
+
+    const tdVb = el('td', 'mono');
+    tdVb.textContent = tx.vbytes || '-';
+    row.appendChild(tdVb);
+
+    const tdSW = el('td');
+    tdSW.appendChild(makePill(tx.segwit ? 'true' : 'false'));
+    row.appendChild(tdSW);
+
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+</script>
+
+</body>
+</html>

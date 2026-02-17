@@ -9,6 +9,7 @@ import (
 	"chainlens/block"
 	"chainlens/tx"
 	"chainlens/types"
+	"chainlens/web"
 )
 
 func main() {
@@ -79,8 +80,7 @@ func runBlock(blkPath, revPath, xorPath string) error {
 }
 
 func runWeb(port int) {
-	fmt.Fprintf(os.Stderr, "Web visualizer is not yet implemented\n")
-	os.Exit(1)
+	web.StartServer(port)
 }
 
 func printError(code, message string) {
