@@ -49,20 +49,19 @@ func AnalyzeBlockFile(blkPath, revPath, xorPath string) error {
 
 	os.MkdirAll("out", 0755)
 
-	for i, blk := range blocks {
-		report, err := analyzeBlock(blk, undos[i])
-		if err != nil {
-			return fmt.Errorf("analyzing block %d: %w", i, err)
-		}
+	// Only process the first block from the file.
+	report, err := analyzeBlock(blocks[0], undos[0])
+	if err != nil {
+		return fmt.Errorf("analyzing block 0: %w", err)
+	}
 
-		outPath := filepath.Join("out", report.BlockHeader.BlockHash+".json")
-		data, err := json.MarshalIndent(report, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling block report: %w", err)
-		}
-		if err := os.WriteFile(outPath, data, 0644); err != nil {
-			return fmt.Errorf("writing %s: %w", outPath, err)
-		}
+	outPath := filepath.Join("out", report.BlockHeader.BlockHash+".json")
+	data, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshaling block report: %w", err)
+	}
+	if err := os.WriteFile(outPath, data, 0644); err != nil {
+		return fmt.Errorf("writing %s: %w", outPath, err)
 	}
 
 	return nil
