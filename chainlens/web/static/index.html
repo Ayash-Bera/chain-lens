@@ -722,6 +722,26 @@ tbody td {
 .pill.true  { background: var(--green-dim);  color: var(--green);  border-color: #1b4d22; }
 .pill.false { background: var(--gray-dim);   color: var(--text-dim); }
 
+/* ---- global tooltip ---- */
+#gtip {
+  position: fixed;
+  background: var(--surface2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.6;
+  padding: 8px 12px;
+  max-width: 230px;
+  pointer-events: none;
+  z-index: 9999;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.55);
+  display: none;
+  white-space: normal;
+}
+[data-tip] { cursor: help; }
+
 /* ---- responsive ---- */
 @media (max-width: 640px) {
   .tab-panel { padding: 16px 12px; }
@@ -821,6 +841,60 @@ tbody td {
 'use strict';
 
 /* =========================================================
+   TOOLTIP SYSTEM
+   ========================================================= */
+
+const SCRIPT_TIPS = {
+  'p2pkh':           'Pay-to-Public-Key-Hash — classic address (starts with 1). Prove ownership with a private-key signature. The original Bitcoin address format.',
+  'p2sh':            'Pay-to-Script-Hash — address starts with 3. Sends to a hashed script; anyone who reveals the matching script and satisfies it can spend. Common for multi-sig.',
+  'p2wpkh':          'Native SegWit (starts with bc1q). Like P2PKH but signatures go in a separate "witness" field, cutting fees ~30-40%.',
+  'p2wsh':           'Native SegWit script hash (starts with bc1q). Like P2SH but cheaper because witness data is discounted.',
+  'p2tr':            'Taproot (starts with bc1p). Newest format: all spends look identical for privacy, lowest fees, complex conditions built-in.',
+  'p2tr_keypath':    'Taproot key-path spend — one combined signature, no script revealed. Cheapest and most private Taproot spend.',
+  'p2tr_scriptpath': 'Taproot script-path spend — reveals a hidden script to satisfy complex spending conditions.',
+  'p2sh-p2wpkh':     'Wrapped SegWit — SegWit savings inside a P2SH (3...) envelope for backwards-compat with older wallets.',
+  'p2sh-p2wsh':      'Wrapped SegWit script hash inside P2SH for older wallet compatibility.',
+  'op_return':       'Unspendable data output. Permanently embeds arbitrary data on-chain — used for messages, timestamps, and protocol anchors.',
+  'unknown':         'Non-standard script — does not match any known template. Most nodes may refuse to relay.',
+};
+
+const WARNING_TIPS = {
+  'HIGH_FEE':              'Fee is unusually high (> 1 M sats or > 200 sat/vB). Double-check this is intentional before broadcasting.',
+  'DUST_OUTPUT':           'An output is below ~546 sats (the "dust limit"). It costs more to spend than it\'s worth and may be stuck forever.',
+  'RBF_SIGNALING':         'Replace-By-Fee is enabled. The sender can broadcast a higher-fee replacement before confirmation.',
+  'UNKNOWN_OUTPUT_SCRIPT': 'Non-standard output script. Most Bitcoin nodes may refuse to relay this transaction.',
+};
+
+// Global mouse-following tooltip
+const _gtip = document.createElement('div');
+_gtip.id = 'gtip';
+document.body.appendChild(_gtip);
+
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) return;
+  _gtip.textContent = t.dataset.tip;
+  _gtip.style.display = 'block';
+});
+document.addEventListener('mouseout', e => {
+  if (!e.relatedTarget || !e.relatedTarget.closest('[data-tip]')) {
+    _gtip.style.display = 'none';
+  }
+});
+document.addEventListener('mousemove', e => {
+  if (_gtip.style.display === 'none') return;
+  const pad = 14;
+  const w = _gtip.offsetWidth;
+  const h = _gtip.offsetHeight;
+  let x = e.clientX + pad;
+  let y = e.clientY - h - pad;
+  if (x + w > window.innerWidth - 4)  x = e.clientX - w - pad;
+  if (y < 4)                           y = e.clientY + pad;
+  _gtip.style.left = x + 'px';
+  _gtip.style.top  = y + 'px';
+});
+
+/* =========================================================
    UTILITIES
    ========================================================= */
 
@@ -877,6 +951,8 @@ function scriptTypeBar(t) {
 function makeTag(type) {
   const span = el('span', 'tag ' + scriptTypeClass(type));
   span.textContent = type || 'unknown';
+  const tip = SCRIPT_TIPS[(type || 'unknown').toLowerCase()];
+  if (tip) span.dataset.tip = tip;
   return span;
 }
 
@@ -1009,6 +1085,7 @@ function renderTxReport(r, container) {
   const txidItem = el('div', 'id-item');
   const txidLabel = el('span', 'id-label');
   txidLabel.textContent = 'TXID';
+  txidLabel.dataset.tip = 'Transaction ID — a unique fingerprint of this transaction computed by double-SHA256 hashing the serialized tx (without witness data).';
   const txidVal = el('div', 'id-value');
   txidVal.textContent = r.txid;
   txidItem.appendChild(txidLabel);
@@ -1019,6 +1096,7 @@ function renderTxReport(r, container) {
     const wtItem = el('div', 'id-item');
     const wtLabel = el('span', 'id-label');
     wtLabel.textContent = 'WTXID';
+    wtLabel.dataset.tip = 'Witness TXID — like TXID but includes the witness/signature data in the hash. Introduced with SegWit to fix transaction malleability.';
     const wtVal = el('div', 'id-value');
     wtVal.textContent = r.wtxid;
     wtItem.appendChild(wtLabel);
@@ -1043,6 +1121,7 @@ function renderTxReport(r, container) {
     r.warnings.forEach(w => {
       const badge = el('span', 'warning-badge warn-' + w.code);
       badge.textContent = w.code.replace(/_/g, ' ');
+      if (WARNING_TIPS[w.code]) badge.dataset.tip = WARNING_TIPS[w.code];
       wList.appendChild(badge);
     });
     wBody.appendChild(wList);
@@ -1060,24 +1139,25 @@ function renderTxReport(r, container) {
   const statGrid = el('div', 'stat-grid');
 
   const stats = [
-    { label: 'Fee',       value: formatAmount(r.fee_sats),       cls: 'orange' },
-    { label: 'Fee Rate',  value: formatFeeRate(r.fee_rate_sat_vb), cls: '' },
-    { label: 'Size',      value: r.size_bytes + ' B',             cls: '' },
-    { label: 'Weight',    value: r.weight + ' WU',                cls: '' },
-    { label: 'vBytes',    value: r.vbytes + ' vB',                cls: '' },
-    { label: 'Version',   value: r.version,                       cls: '' },
-    { label: 'Inputs',    value: r.vin.length,                    cls: 'accent' },
-    { label: 'Outputs',   value: r.vout.length,                   cls: 'accent' },
-    { label: 'SegWit',    value: r.segwit ? 'yes' : 'no',         cls: r.segwit ? 'green' : '' },
-    { label: 'RBF',       value: r.rbf_signaling ? 'yes' : 'no', cls: r.rbf_signaling ? 'orange' : '' },
-    { label: 'Total In',  value: formatAmount(r.total_input_sats),  cls: '' },
-    { label: 'Total Out', value: formatAmount(r.total_output_sats), cls: '' },
+    { label: 'Fee',       value: formatAmount(r.fee_sats),         cls: 'orange', tip: 'Miner fee in satoshis (1 BTC = 100,000,000 sats). This is what the sender pays to get the transaction confirmed.' },
+    { label: 'Fee Rate',  value: formatFeeRate(r.fee_rate_sat_vb), cls: '',       tip: 'Fee per virtual byte (sat/vB). Miners prioritize higher fee rates. ~1 sat/vB is cheap; >50 sat/vB is urgent.' },
+    { label: 'Size',      value: r.size_bytes + ' B',              cls: '',       tip: 'Raw serialized size in bytes including all witness data.' },
+    { label: 'Weight',    value: r.weight + ' WU',                 cls: '',       tip: 'Weight Units (WU). SegWit witness data counts 1 WU/byte; everything else counts 4 WU/byte. Max block: 4,000,000 WU.' },
+    { label: 'vBytes',    value: r.vbytes + ' vB',                 cls: '',       tip: 'Virtual bytes = weight ÷ 4. The "effective size" used to calculate fees. SegWit txs have lower vBytes than raw size.' },
+    { label: 'Version',   value: r.version,                        cls: '',       tip: 'Transaction format version. Version 1 is the original; version 2 enables relative timelocks (BIP68).' },
+    { label: 'Inputs',    value: r.vin.length,                     cls: 'accent', tip: 'Number of inputs. Each input spends a previous unspent output (UTXO) — the "source" of the funds.' },
+    { label: 'Outputs',   value: r.vout.length,                    cls: 'accent', tip: 'Number of outputs. Each output creates a new UTXO that can be spent by a future transaction.' },
+    { label: 'SegWit',    value: r.segwit ? 'yes' : 'no',          cls: r.segwit ? 'green' : '', tip: 'Segregated Witness — separates signature data into a discounted "witness" field, reducing fees and enabling the Lightning Network.' },
+    { label: 'RBF',       value: r.rbf_signaling ? 'yes' : 'no',  cls: r.rbf_signaling ? 'orange' : '', tip: 'Replace-By-Fee signaling. If yes, the sender can broadcast a replacement transaction with a higher fee before confirmation.' },
+    { label: 'Total In',  value: formatAmount(r.total_input_sats),  cls: '',      tip: 'Sum of all input amounts in satoshis — the total value being consumed by this transaction.' },
+    { label: 'Total Out', value: formatAmount(r.total_output_sats), cls: '',      tip: 'Sum of all output amounts. Total In minus Total Out equals the miner fee.' },
   ];
 
   stats.forEach(s => {
     const card = el('div', 'stat-card');
     const lbl = el('div', 'stat-label');
     lbl.textContent = s.label;
+    if (s.tip) lbl.dataset.tip = s.tip;
     const val = el('div', 'stat-value' + (s.cls ? ' ' + s.cls : ''));
     val.textContent = String(s.value);
     card.appendChild(lbl);
@@ -1090,6 +1170,7 @@ function renderTxReport(r, container) {
   // locktime subrow
   if (r.locktime_type && r.locktime_type !== 'none') {
     const ltRow = el('div', 'mt-12 text-xs text-muted');
+    ltRow.dataset.tip = 'Locktime prevents the transaction from being mined before a certain block height or Unix timestamp. "block" means a minimum block number; "time" means a minimum Unix timestamp.';
     ltRow.textContent = 'Locktime: ' + r.locktime_type + ' = ' + r.locktime_value;
     statsBody.appendChild(ltRow);
   }
@@ -1221,15 +1302,16 @@ function buildSegwitSavings(s) {
   const grid = el('div', 'savings-grid');
 
   [
-    ['Witness Bytes',     s.witness_bytes],
-    ['Non-Witness Bytes', s.non_witness_bytes],
-    ['Total Bytes',       s.total_bytes],
-    ['Weight (actual)',   s.weight_actual + ' WU'],
-    ['Weight (legacy)',   s.weight_if_legacy + ' WU'],
-  ].forEach(([lbl, val]) => {
+    ['Witness Bytes',     s.witness_bytes,            'Bytes in the witness section. Each witness byte counts as only 1 WU (discounted), making SegWit transactions cheaper.'],
+    ['Non-Witness Bytes', s.non_witness_bytes,         'Bytes outside the witness (version, inputs, outputs, locktime). Each byte counts as 4 WU — full price.'],
+    ['Total Bytes',       s.total_bytes,               'Total serialized size of the transaction including all witness data.'],
+    ['Weight (actual)',   s.weight_actual + ' WU',     'Actual weight: non-witness × 4 + witness × 1. Miners use this to fill the 4,000,000 WU block limit.'],
+    ['Weight (legacy)',   s.weight_if_legacy + ' WU',  'What the weight would be without SegWit (total bytes × 4). Higher = more expensive. SegWit discount saves the difference.'],
+  ].forEach(([lbl, val, tip]) => {
     const card = el('div', 'stat-card');
     const l = el('div', 'stat-label');
     l.textContent = lbl;
+    if (tip) l.dataset.tip = tip;
     const v = el('div', 'stat-value');
     v.textContent = String(val);
     card.appendChild(l);
@@ -1245,6 +1327,7 @@ function buildSegwitSavings(s) {
   const pbLabel = el('div', 'progress-label');
   const pbLabelL = el('span');
   pbLabelL.textContent = 'Savings vs legacy';
+  pbLabelL.dataset.tip = 'How much smaller the effective weight is compared to a hypothetical non-SegWit version of the same transaction. Higher % = lower fees paid.';
   const pbLabelR = el('span');
   pbLabelR.textContent = pct.toFixed(1) + '%';
   pbLabel.appendChild(pbLabelL);
@@ -1271,9 +1354,18 @@ function buildInputsTable(vin) {
 
   const thead = el('thead');
   const headRow = el('tr');
-  ['#', 'Type', 'Amount', 'Address', 'Prev TXID:Vout', 'Sequence', 'Timelock'].forEach(h => {
+  [
+    ['#',            'Input index in this transaction.'],
+    ['Type',         'Script type — the locking mechanism that was used to lock the funds being spent.'],
+    ['Amount',       'Value of the previous output being spent (in satoshis). Comes from the referenced UTXO.'],
+    ['Address',      'Sender\'s Bitcoin address derived from the locking script of the spent output.'],
+    ['Prev TXID:Vout','The previous transaction ID and output index (vout) that this input is spending.'],
+    ['Sequence',     'Controls Replace-By-Fee (0xFFFFFFFE) and relative timelocks (BIP68). 0xFFFFFFFF = finalized.'],
+    ['Timelock',     'Relative timelock (BIP68): minimum blocks or seconds after the previous output was confirmed before this input is valid.'],
+  ].forEach(([text, tip]) => {
     const th = el('th');
-    th.textContent = h;
+    th.textContent = text;
+    if (tip) th.dataset.tip = tip;
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1340,9 +1432,16 @@ function buildOutputsTable(vout) {
 
   const thead = el('thead');
   const headRow = el('tr');
-  ['#', 'Type', 'Amount', 'Address', 'Script (hex)'].forEach(h => {
+  [
+    ['#',           'Output index in this transaction (vout).'],
+    ['Type',        'Script type — determines who can spend this output and how.'],
+    ['Amount',      'Value locked in this output (in satoshis). This becomes a UTXO anyone with the matching key/script can spend.'],
+    ['Address',     'Bitcoin address that can claim this output.'],
+    ['Script (hex)','The raw locking script (scriptPubKey) in hexadecimal. Defines the exact conditions required to spend this output.'],
+  ].forEach(([text, tip]) => {
     const th = el('th');
-    th.textContent = h;
+    th.textContent = text;
+    if (tip) th.dataset.tip = tip;
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1679,6 +1778,7 @@ function renderBlockDetail(block, container, allBlocks) {
     const hashItem = el('div', 'id-item mb-8');
     const hashLbl = el('span', 'id-label');
     hashLbl.textContent = 'Block Hash';
+    hashLbl.dataset.tip = 'Double-SHA256 hash of the 80-byte block header. Must be below the difficulty target — finding it is proof-of-work.';
     const hashVal = el('div', 'id-value');
     hashVal.textContent = bh.block_hash;
     hashItem.appendChild(hashLbl);
@@ -1688,6 +1788,7 @@ function renderBlockDetail(block, container, allBlocks) {
     const prevItem = el('div', 'id-item mb-8');
     const prevLbl = el('span', 'id-label');
     prevLbl.textContent = 'Prev Block Hash';
+    prevLbl.dataset.tip = 'Hash of the previous block. This links blocks together into a chain — changing any block would invalidate all subsequent hashes.';
     const prevVal = el('div', 'id-value');
     prevVal.textContent = bh.prev_block_hash;
     prevItem.appendChild(prevLbl);
@@ -1697,6 +1798,7 @@ function renderBlockDetail(block, container, allBlocks) {
     const mrItem = el('div', 'id-item mb-16');
     const mrLbl = el('span', 'id-label');
     mrLbl.textContent = 'Merkle Root';
+    mrLbl.dataset.tip = 'A single hash summarizing all transactions in the block. Computed by hashing pairs of TXIDs up a binary tree. Any change to any transaction would change this hash.';
     const mrVal = el('div', 'id-value');
     mrVal.textContent = bh.merkle_root;
     mrItem.appendChild(mrLbl);
@@ -1705,16 +1807,17 @@ function renderBlockDetail(block, container, allBlocks) {
 
     const statGrid = el('div', 'stat-grid');
     [
-      ['Version', bh.version],
-      ['Timestamp', new Date(bh.timestamp * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'],
-      ['Bits', bh.bits],
-      ['Nonce', bh.nonce],
-      ['Merkle Valid', bh.merkle_root_valid ? 'yes' : 'no'],
-      ['Tx Count', block.tx_count],
-    ].forEach(([lbl, val]) => {
+      ['Version',      bh.version,    'Block format version. Bit fields signal support for soft forks. Version 4 is current mainnet.'],
+      ['Timestamp',    new Date(bh.timestamp * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC', 'When the miner found this block. Bitcoin targets ~10 minutes between blocks; actual times vary.'],
+      ['Bits',         bh.bits,       'Encoded difficulty target. The block hash must be numerically smaller than the value this represents.'],
+      ['Nonce',        bh.nonce,      'A 32-bit number miners increment billions of times per second trying to produce a hash below the difficulty target (proof-of-work).'],
+      ['Merkle Valid', bh.merkle_root_valid ? 'yes' : 'no', 'Confirms the Merkle root in the header matches what was computed from the transactions — proves no transaction was tampered with.'],
+      ['Tx Count',     block.tx_count, 'Number of transactions in this block, including the coinbase (miner reward transaction).'],
+    ].forEach(([lbl, val, tip]) => {
       const card = el('div', 'stat-card');
       const l = el('div', 'stat-label');
       l.textContent = lbl;
+      if (tip) l.dataset.tip = tip;
       const v = el('div', 'stat-value');
       v.textContent = String(val);
       if (lbl === 'Merkle Valid') v.style.color = bh.merkle_root_valid ? 'var(--green)' : 'var(--red)';
@@ -1739,12 +1842,13 @@ function renderBlockDetail(block, container, allBlocks) {
     const cbGrid = el('div', 'stat-grid');
 
     [
-      ['BIP34 Height', block.coinbase.bip34_height],
-      ['Total Output', formatAmount(block.coinbase.total_output_sats)],
-    ].forEach(([lbl, val]) => {
+      ['BIP34 Height', block.coinbase.bip34_height,             'Block height embedded in the coinbase script since BIP34 (block 227,835). Prevents duplicate coinbase TXIDs across blocks.'],
+      ['Total Output', formatAmount(block.coinbase.total_output_sats), 'Total satoshis the miner receives: block subsidy (new coins) + sum of all transaction fees in this block.'],
+    ].forEach(([lbl, val, tip]) => {
       const card = el('div', 'stat-card');
       const l = el('div', 'stat-label');
       l.textContent = lbl;
+      if (tip) l.dataset.tip = tip;
       const v = el('div', 'stat-value accent');
       v.textContent = String(val);
       card.appendChild(l);
@@ -1757,6 +1861,7 @@ function renderBlockDetail(block, container, allBlocks) {
     const scriptItem = el('div', 'id-item mt-12');
     const scriptLbl = el('span', 'id-label');
     scriptLbl.textContent = 'Coinbase Script Hex';
+    scriptLbl.dataset.tip = 'The coinbase scriptSig — miners put arbitrary data here (pool name, extra nonce, etc.). Must start with the BIP34 block height.';
     const scriptVal = el('div', 'id-value');
     scriptVal.textContent = block.coinbase.coinbase_script_hex;
     scriptItem.appendChild(scriptLbl);
@@ -1778,13 +1883,14 @@ function renderBlockDetail(block, container, allBlocks) {
     const bsGrid = el('div', 'stat-grid');
 
     [
-      ['Total Fees', formatAmount(block.block_stats.total_fees_sats)],
-      ['Total Weight', block.block_stats.total_weight + ' WU'],
-      ['Avg Fee Rate', formatFeeRate(block.block_stats.avg_fee_rate_sat_vb)],
-    ].forEach(([lbl, val]) => {
+      ['Total Fees',   formatAmount(block.block_stats.total_fees_sats),       'Sum of all transaction fees collected by the miner (does not include the block subsidy / newly minted coins).'],
+      ['Total Weight', block.block_stats.total_weight + ' WU',                'Sum of weight units across all transactions. The theoretical max is 4,000,000 WU per block.'],
+      ['Avg Fee Rate', formatFeeRate(block.block_stats.avg_fee_rate_sat_vb),  'Average fee rate (sat/vB) across all non-coinbase transactions. Reflects how congested the mempool was when this block was mined.'],
+    ].forEach(([lbl, val, tip]) => {
       const card = el('div', 'stat-card');
       const l = el('div', 'stat-label');
       l.textContent = lbl;
+      if (tip) l.dataset.tip = tip;
       const v = el('div', 'stat-value');
       v.textContent = String(val);
       card.appendChild(l);
@@ -1802,6 +1908,7 @@ function renderBlockDetail(block, container, allBlocks) {
       const chartLabel = el('div', 'section-header');
       chartLabel.style.cssText = 'padding:0; border:none; margin-bottom:12px;';
       chartLabel.textContent = 'Script Type Distribution';
+      chartLabel.dataset.tip = 'How many transaction outputs in this block use each address/script format. Hover the colored labels for a description of each type.';
       bsBody.appendChild(chartLabel);
 
       bsBody.appendChild(buildScriptTypeChart(block.block_stats.script_type_summary));
@@ -1867,9 +1974,19 @@ function buildBlockTxTable(txs) {
 
   const thead = el('thead');
   const headRow = el('tr');
-  ['#', 'TXID', 'Inputs', 'Outputs', 'Fee', 'Fee Rate', 'vBytes', 'SegWit'].forEach(h => {
+  [
+    ['#',        'Transaction index within the block. Index 0 is always the coinbase.'],
+    ['TXID',     'Transaction ID — unique hash identifying this transaction. Hover shows the full hash.'],
+    ['Inputs',   'Number of inputs (UTXOs being spent).'],
+    ['Outputs',  'Number of outputs (new UTXOs being created).'],
+    ['Fee',      'Miner fee paid by this transaction in satoshis.'],
+    ['Fee Rate', 'Fee per virtual byte (sat/vB). Higher = faster confirmation at the time this block was mined.'],
+    ['vBytes',   'Virtual bytes (weight ÷ 4). The effective size used for fee calculation.'],
+    ['SegWit',   'Whether this transaction uses Segregated Witness, which reduces its effective size and fees.'],
+  ].forEach(([text, tip]) => {
     const th = el('th');
-    th.textContent = h;
+    th.textContent = text;
+    if (tip) th.dataset.tip = tip;
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
