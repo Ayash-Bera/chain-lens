@@ -784,50 +784,34 @@ tbody td {
 <div id="tab-block" class="tab-panel">
 
   <div class="section mb-16">
-    <div class="section-header">Block File Upload</div>
+    <div class="section-header">Block Directory</div>
     <div class="section-body">
-      <div style="display:flex; flex-direction:column; gap:12px;">
-        <div>
-          <label class="form-label">blk.dat</label>
-          <div class="file-upload-row">
-            <label class="file-input-label" id="blk-label">
-              Choose blk.dat
-              <input type="file" id="blk-input" accept=".dat">
-            </label>
-            <span class="file-name-display" id="blk-name">no file selected</span>
-          </div>
-        </div>
-        <div>
-          <label class="form-label">rev.dat</label>
-          <div class="file-upload-row">
-            <label class="file-input-label" id="rev-label">
-              Choose rev.dat
-              <input type="file" id="rev-input" accept=".dat">
-            </label>
-            <span class="file-name-display" id="rev-name">no file selected</span>
-          </div>
-        </div>
-        <div>
-          <label class="form-label">xor.dat</label>
-          <div class="file-upload-row">
-            <label class="file-input-label" id="xor-label">
-              Choose xor.dat
-              <input type="file" id="xor-input" accept=".dat">
-            </label>
-            <span class="file-name-display" id="xor-name">no file selected</span>
-          </div>
-        </div>
-      </div>
-      <div class="mt-12">
-        <button class="btn btn-primary" id="block-analyze-btn">Analyze Block</button>
-      </div>
+      <p style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:14px;line-height:1.7;">
+        Select your Bitcoin Core
+        <span style="font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;border:1px solid var(--border2);font-size:0.8rem">blocks/</span>
+        directory. Files matching
+        <span style="font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;border:1px solid var(--border2);font-size:0.8rem">blkNNNNN.dat</span>
+        /
+        <span style="font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;border:1px solid var(--border2);font-size:0.8rem">revNNNNN.dat</span>
+        /
+        <span style="font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;border:1px solid var(--border2);font-size:0.8rem">xor.dat</span>
+        are paired automatically.
+      </p>
+      <label class="file-input-label" id="dir-label" style="font-size:0.875rem;padding:10px 18px;gap:8px;">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+        Choose blocks/ directory
+        <input type="file" id="dir-input" webkitdirectory multiple>
+      </label>
+      <div id="dir-status" class="mt-12"></div>
     </div>
   </div>
+
+  <div id="block-pairs" style="display:none;"></div>
 
   <div id="block-error"></div>
   <div id="block-loading" style="display:none;" class="loading-state">
     <div class="spinner"></div>
-    <span>Analyzing block files (this may take a moment)...</span>
+    <span id="block-loading-text">Uploading files...</span>
   </div>
   <div id="block-result" style="display:none;"></div>
 
@@ -1407,72 +1391,227 @@ function buildOutputsTable(vout) {
    BLOCK TAB
    ========================================================= */
 
-const blkInput        = document.getElementById('blk-input');
-const revInput        = document.getElementById('rev-input');
-const xorInput        = document.getElementById('xor-input');
-const blkLabel        = document.getElementById('blk-label');
-const revLabel        = document.getElementById('rev-label');
-const xorLabel        = document.getElementById('xor-label');
-const blkName         = document.getElementById('blk-name');
-const revName         = document.getElementById('rev-name');
-const xorName         = document.getElementById('xor-name');
-const blockAnalyzeBtn = document.getElementById('block-analyze-btn');
-const blockError      = document.getElementById('block-error');
-const blockLoading    = document.getElementById('block-loading');
-const blockResult     = document.getElementById('block-result');
+const dirInput         = document.getElementById('dir-input');
+const dirLabel         = document.getElementById('dir-label');
+const dirStatus        = document.getElementById('dir-status');
+const blockPairs       = document.getElementById('block-pairs');
+const blockError       = document.getElementById('block-error');
+const blockLoading     = document.getElementById('block-loading');
+const blockLoadingText = document.getElementById('block-loading-text');
+const blockResult      = document.getElementById('block-result');
 
-function wireFileInput(input, label, nameDisplay) {
-  input.addEventListener('change', () => {
-    const file = input.files[0];
-    if (!file) return;
-    label.classList.add('has-file');
-    nameDisplay.textContent = file.name;
-  });
+function fmtFileSize(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  if (bytes >= 1024)        return (bytes / 1024).toFixed(0) + ' KB';
+  return bytes + ' B';
 }
 
-wireFileInput(blkInput, blkLabel, blkName);
-wireFileInput(revInput, revLabel, revName);
-wireFileInput(xorInput, xorLabel, xorName);
+// Detected pairs: { "04330": { blk: File, rev: File }, ... }
+let detectedPairs = {};
+let xorFile = null;
 
-blockAnalyzeBtn.addEventListener('click', async () => {
+dirInput.addEventListener('change', () => {
+  const files = Array.from(dirInput.files);
+  if (!files.length) return;
+
+  detectedPairs = {};
+  xorFile = null;
+
+  const blkRe = /blk(\d+)\.dat$/i;
+  const revRe = /rev(\d+)\.dat$/i;
+  const xorRe = /(?:^|[\\/])xor\.dat$/i;
+
+  files.forEach(f => {
+    const path = f.webkitRelativePath || f.name;
+    let m;
+    if      ((m = path.match(blkRe))) { const n = m[1]; (detectedPairs[n] = detectedPairs[n] || {}).blk = f; }
+    else if ((m = path.match(revRe))) { const n = m[1]; (detectedPairs[n] = detectedPairs[n] || {}).rev = f; }
+    else if (xorRe.test(path))        { xorFile = f; }
+  });
+
+  const complete = Object.entries(detectedPairs)
+    .filter(([, p]) => p.blk && p.rev)
+    .sort(([a], [b]) => Number(a) - Number(b));
+
+  dirLabel.classList.add('has-file');
+  clearEl(dirStatus);
+  clearEl(blockPairs);
   clearEl(blockError);
   blockResult.style.display = 'none';
   clearEl(blockResult);
 
-  if (!blkInput.files[0] || !revInput.files[0] || !xorInput.files[0]) {
-    showError(blockError, 'Please select all three files: blk.dat, rev.dat, xor.dat');
+  if (complete.length === 0) {
+    const d = el('div');
+    d.style.cssText = 'font-size:0.8125rem;color:var(--red);';
+    d.textContent = 'No blk/rev pairs found. Make sure you selected the blocks/ directory.';
+    dirStatus.appendChild(d);
+    blockPairs.style.display = 'none';
     return;
   }
 
-  const form = new FormData();
-  form.append('blk', blkInput.files[0]);
-  form.append('rev', revInput.files[0]);
-  form.append('xor', xorInput.files[0]);
+  const statusEl = el('div');
+  statusEl.style.cssText = 'font-size:0.8125rem;color:var(--green);';
+  statusEl.textContent = complete.length + ' block file' + (complete.length !== 1 ? 's' : '') + ' found'
+    + (xorFile ? '' : '  —  no xor.dat, XOR key assumed empty (pre-28.0 node)');
+  dirStatus.appendChild(statusEl);
 
-  blockAnalyzeBtn.disabled = true;
-  blockLoading.style.display = 'flex';
-
-  try {
-    const resp = await fetch('/api/analyze/block', { method: 'POST', body: form });
-    const data = await resp.json();
-    blockLoading.style.display = 'none';
-
-    if (!resp.ok || (data && data.ok === false)) {
-      const msg = data.error ? (data.error.code + ': ' + data.error.message) : 'Unknown error';
-      showError(blockError, msg);
-    } else {
-      renderBlockList(data, blockResult);
-      blockResult.style.display = 'block';
-    }
-  } catch (e) {
-    blockLoading.style.display = 'none';
-    showError(blockError, 'Request failed: ' + e.message);
-  } finally {
-    blockAnalyzeBtn.disabled = false;
-  }
+  renderPairList(complete);
 });
 
+function renderPairList(pairs) {
+  clearEl(blockPairs);
+  blockPairs.style.display = 'block';
+
+  const sec  = el('div', 'section mb-16');
+  const hdr  = el('div', 'section-header');
+  hdr.textContent = pairs.length === 1 ? 'Block file ready' : 'Select a block file to analyze';
+  sec.appendChild(hdr);
+
+  const body = el('div', 'section-body');
+  const list = el('div');
+  list.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+
+  pairs.forEach(([num, pair]) => {
+    const row = el('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 14px;'
+      + 'background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);'
+      + 'cursor:pointer;transition:border-color 0.15s;';
+
+    const left = el('div');
+    left.style.cssText = 'flex:1;min-width:0;';
+
+    const nameEl = el('div');
+    nameEl.style.cssText = 'font-family:var(--mono);font-size:0.9rem;font-weight:700;color:var(--text);margin-bottom:3px;';
+    nameEl.textContent = 'blk' + num + '.dat';
+
+    const meta = el('div');
+    meta.style.cssText = 'font-size:0.75rem;color:var(--text-dim);';
+    meta.textContent = fmtFileSize(pair.blk.size) + '  ·  rev' + num + '.dat  ' + fmtFileSize(pair.rev.size)
+      + (xorFile ? '' : '  ·  xor: empty');
+
+    left.appendChild(nameEl);
+    left.appendChild(meta);
+
+    const btn = el('button', 'btn btn-primary');
+    btn.textContent = 'Analyze';
+    btn.style.flexShrink = '0';
+    btn.addEventListener('click', e => { e.stopPropagation(); analyzeBlockPair(num, pair); });
+
+    row.appendChild(left);
+    row.appendChild(btn);
+    row.addEventListener('mouseenter', () => { row.style.borderColor = 'var(--accent)'; });
+    row.addEventListener('mouseleave', () => { row.style.borderColor = 'var(--border)'; });
+    list.appendChild(row);
+  });
+
+  body.appendChild(list);
+  sec.appendChild(body);
+  blockPairs.appendChild(sec);
+
+  // Single pair → auto-analyze immediately
+  if (pairs.length === 1) analyzeBlockPair(pairs[0][0], pairs[0][1]);
+}
+
+function analyzeBlockPair(_num, pair) {
+  clearEl(blockError);
+  blockResult.style.display = 'none';
+  clearEl(blockResult);
+
+  const xorToSend = xorFile || new File([new Uint8Array(0)], 'xor.dat');
+  const form = new FormData();
+  form.append('blk', pair.blk);
+  form.append('rev', pair.rev);
+  form.append('xor', xorToSend);
+
+  blockLoadingText.textContent = 'Uploading files...';
+  blockLoading.style.display = 'flex';
+
+  const xhr = new XMLHttpRequest();
+
+  xhr.upload.addEventListener('progress', e => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round(e.loaded / e.total * 100);
+    blockLoadingText.textContent = pct < 100
+      ? 'Uploading... ' + pct + '%'
+      : 'Analyzing block data...';
+  });
+
+  xhr.upload.addEventListener('load', () => {
+    blockLoadingText.textContent = 'Analyzing block data...';
+  });
+
+  xhr.addEventListener('load', () => {
+    blockLoading.style.display = 'none';
+
+    let data;
+    try { data = JSON.parse(xhr.responseText); }
+    catch (e) { showError(blockError, 'Failed to parse response: ' + e.message); return; }
+
+    if (xhr.status !== 200 || (data && data.ok === false)) {
+      const msg = data && data.error
+        ? (data.error.code + ': ' + data.error.message)
+        : ('HTTP ' + xhr.status);
+      showError(blockError, msg);
+      return;
+    }
+
+    blockResult.style.display = 'block';
+    renderBlockList(data, blockResult);
+  });
+
+  xhr.addEventListener('error', () => {
+    blockLoading.style.display = 'none';
+    showError(blockError, 'Request failed — is the server running?');
+  });
+
+  xhr.addEventListener('abort', () => {
+    blockLoading.style.display = 'none';
+    showError(blockError, 'Upload aborted.');
+  });
+
+  xhr.open('POST', '/api/analyze/block');
+  xhr.send(form);
+}
+
 /* ---- block list ---- */
+
+function buildBlockCard(block, container, reports) {
+  const card = el('div', 'block-card');
+
+  const height = el('div', 'block-card-height');
+  height.textContent = 'Block #' + (block.coinbase ? block.coinbase.bip34_height : '?');
+  card.appendChild(height);
+
+  const hashEl = el('div', 'block-card-hash');
+  hashEl.textContent = truncHash(block.block_header ? block.block_header.block_hash : '', 12);
+  hashEl.title = block.block_header ? block.block_header.block_hash : '';
+  card.appendChild(hashEl);
+
+  const rowTx = el('div', 'block-card-row');
+  const keyTx = el('span', 'block-card-key'); keyTx.textContent = 'Transactions';
+  const valTx = el('span', 'block-card-val'); valTx.textContent = block.tx_count;
+  rowTx.appendChild(keyTx); rowTx.appendChild(valTx);
+  card.appendChild(rowTx);
+
+  if (block.block_stats) {
+    const rowFee = el('div', 'block-card-row');
+    const keyFee = el('span', 'block-card-key'); keyFee.textContent = 'Total Fees';
+    const valFee = el('span', 'block-card-val');
+    valFee.textContent = formatAmount(block.block_stats.total_fees_sats);
+    rowFee.appendChild(keyFee); rowFee.appendChild(valFee);
+    card.appendChild(rowFee);
+
+    const rowWeight = el('div', 'block-card-row');
+    const keyWeight = el('span', 'block-card-key'); keyWeight.textContent = 'Total Weight';
+    const valWeight = el('span', 'block-card-val');
+    valWeight.textContent = block.block_stats.total_weight + ' WU';
+    rowWeight.appendChild(keyWeight); rowWeight.appendChild(valWeight);
+    card.appendChild(rowWeight);
+  }
+
+  card.addEventListener('click', () => renderBlockDetail(block, container, reports));
+  return card;
+}
 
 function renderBlockList(reports, container) {
   clearEl(container);
@@ -1491,56 +1630,19 @@ function renderBlockList(reports, container) {
   container.appendChild(summary);
 
   const grid = el('div', 'block-grid mb-16');
-
-  reports.forEach((block, idx) => {
-    const card = el('div', 'block-card');
-
-    const height = el('div', 'block-card-height');
-    height.textContent = 'Block #' + (block.coinbase ? block.coinbase.bip34_height : '?');
-    card.appendChild(height);
-
-    const hashEl = el('div', 'block-card-hash');
-    hashEl.textContent = truncHash(block.block_header ? block.block_header.block_hash : '', 12);
-    hashEl.title = block.block_header ? block.block_header.block_hash : '';
-    card.appendChild(hashEl);
-
-    const rowTx = el('div', 'block-card-row');
-    const keyTx = el('span', 'block-card-key');
-    keyTx.textContent = 'Transactions';
-    const valTx = el('span', 'block-card-val');
-    valTx.textContent = block.tx_count;
-    rowTx.appendChild(keyTx);
-    rowTx.appendChild(valTx);
-    card.appendChild(rowTx);
-
-    if (block.block_stats) {
-      const rowFee = el('div', 'block-card-row');
-      const keyFee = el('span', 'block-card-key');
-      keyFee.textContent = 'Total Fees';
-      const valFee = el('span', 'block-card-val');
-      valFee.textContent = formatAmount(block.block_stats.total_fees_sats);
-      rowFee.appendChild(keyFee);
-      rowFee.appendChild(valFee);
-      card.appendChild(rowFee);
-
-      const rowWeight = el('div', 'block-card-row');
-      const keyWeight = el('span', 'block-card-key');
-      keyWeight.textContent = 'Total Weight';
-      const valWeight = el('span', 'block-card-val');
-      valWeight.textContent = block.block_stats.total_weight + ' WU';
-      rowWeight.appendChild(keyWeight);
-      rowWeight.appendChild(valWeight);
-      card.appendChild(rowWeight);
-    }
-
-    card.addEventListener('click', () => {
-      renderBlockDetail(block, container, reports);
-    });
-
-    grid.appendChild(card);
-  });
-
   container.appendChild(grid);
+
+  // Render cards in batches across animation frames to avoid main-thread jank.
+  let idx = 0;
+  const BATCH = 12;
+  function renderBatch() {
+    const end = Math.min(idx + BATCH, reports.length);
+    for (; idx < end; idx++) {
+      grid.appendChild(buildBlockCard(reports[idx], container, reports));
+    }
+    if (idx < reports.length) requestAnimationFrame(renderBatch);
+  }
+  requestAnimationFrame(renderBatch);
 }
 
 /* ---- block detail ---- */
@@ -1789,11 +1891,11 @@ function buildBlockTxTable(txs) {
     row.appendChild(tdTxid);
 
     const tdIn = el('td', 'mono');
-    tdIn.textContent = tx.vin ? tx.vin.length : '-';
+    tdIn.textContent = tx.input_count != null ? tx.input_count : '-';
     row.appendChild(tdIn);
 
     const tdOut = el('td', 'mono');
-    tdOut.textContent = tx.vout ? tx.vout.length : '-';
+    tdOut.textContent = tx.output_count != null ? tx.output_count : '-';
     row.appendChild(tdOut);
 
     const tdFee = el('td', 'mono');

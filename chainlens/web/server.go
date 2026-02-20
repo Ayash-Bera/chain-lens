@@ -10,7 +10,60 @@ import (
 
 	"chainlens/block"
 	"chainlens/tx"
+	"chainlens/types"
 )
+
+// webTxSummary is a stripped-down tx report for the block web API.
+// Sending full vin/vout arrays (with witness data, ASM, etc.) for every
+// transaction in a block blows up the response to 50-200 MB. The block
+// UI only needs these summary fields.
+type webTxSummary struct {
+	TxID        string  `json:"txid"`
+	InputCount  int     `json:"input_count"`
+	OutputCount int     `json:"output_count"`
+	FeeSats     int64   `json:"fee_sats"`
+	FeeRate     float64 `json:"fee_rate_sat_vb"`
+	VBytes      int     `json:"vbytes"`
+	Weight      int     `json:"weight"`
+	Segwit      bool    `json:"segwit"`
+}
+
+// webBlockReport mirrors BlockReport but replaces the full Transactions
+// slice with lightweight summaries.
+type webBlockReport struct {
+	Ok          bool               `json:"ok"`
+	Mode        string             `json:"mode"`
+	BlockHeader types.BlockHeader  `json:"block_header"`
+	TxCount     int                `json:"tx_count"`
+	Coinbase    types.CoinbaseInfo `json:"coinbase"`
+	Transactions []webTxSummary   `json:"transactions"`
+	BlockStats  types.BlockStats   `json:"block_stats"`
+}
+
+func toWebReport(r *types.BlockReport) webBlockReport {
+	txSums := make([]webTxSummary, len(r.Transactions))
+	for i, t := range r.Transactions {
+		txSums[i] = webTxSummary{
+			TxID:        t.TxID,
+			InputCount:  len(t.Vin),
+			OutputCount: len(t.Vout),
+			FeeSats:     t.FeeSats,
+			FeeRate:     t.FeeRateSatVb,
+			VBytes:      t.VBytes,
+			Weight:      t.Weight,
+			Segwit:      t.Segwit,
+		}
+	}
+	return webBlockReport{
+		Ok:           r.Ok,
+		Mode:         r.Mode,
+		BlockHeader:  r.BlockHeader,
+		TxCount:      r.TxCount,
+		Coinbase:     r.Coinbase,
+		Transactions: txSums,
+		BlockStats:   r.BlockStats,
+	}
+}
 
 func StartServer(port int) {
 	mux := http.NewServeMux()
@@ -69,7 +122,8 @@ func handleAnalyzeBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(256 << 20); err != nil {
+	// 32 MB in-memory threshold; anything larger spills to temp disk files.
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, "PARSE_ERROR", err.Error())
 		return
 	}
@@ -121,8 +175,15 @@ func handleAnalyzeBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Convert to lightweight summaries before sending — full vin/vout arrays
+	// with witness data / ASM make responses balloon to 50-200 MB.
+	webReports := make([]webBlockReport, len(reports))
+	for i, r := range reports {
+		webReports[i] = toWebReport(r)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(reports)
+	json.NewEncoder(w).Encode(webReports)
 }
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
