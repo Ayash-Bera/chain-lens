@@ -2021,8 +2021,7 @@ function analyzeBlockPair(_num, pair) {
       return;
     }
 
-    blockResult.style.display = 'block';
-    renderBlockList(data, blockResult);
+    navBlockList(data);
   });
 
   xhr.addEventListener('error', () => {
@@ -2038,6 +2037,53 @@ function analyzeBlockPair(_num, pair) {
   xhr.open('POST', '/api/analyze/block');
   xhr.send(form);
 }
+
+/* =========================================================
+   SPA ROUTING  (History API)
+   =========================================================
+   Three views: block-list → block-detail → tx-detail
+   Every forward nav calls history.pushState().
+   Back buttons and the browser Back button both call history.back(),
+   which fires popstate and re-renders the correct view from _navReports.
+   ========================================================= */
+
+let _navReports = null; // last analyzed block reports — survives popstate
+
+function navBlockList(reports) {
+  _navReports = reports;
+  history.pushState({ view: 'block-list' }, '');
+  blockResult.style.display = 'block';
+  renderBlockList(reports, blockResult);
+}
+
+function navBlockDetail(block, allBlocks) {
+  history.pushState({ view: 'block-detail', blockHash: block.block_header && block.block_header.block_hash }, '');
+  renderBlockDetail(block, blockResult, allBlocks);
+}
+
+function navTxDetail(txid, block, allBlocks) {
+  history.pushState({ view: 'tx-detail', txid: txid, blockHash: block.block_header && block.block_header.block_hash }, '');
+  renderTxDetailFromBlock(txid, blockResult, block, allBlocks);
+}
+
+window.addEventListener('popstate', function(e) {
+  if (!e.state || !_navReports) return;
+  const s = e.state;
+  blockResult.style.display = 'block';
+  if (s.view === 'block-list') {
+    renderBlockList(_navReports, blockResult);
+  } else if (s.view === 'block-detail') {
+    const block = _navReports.find(function(r) {
+      return r.block_header && r.block_header.block_hash === s.blockHash;
+    });
+    if (block) renderBlockDetail(block, blockResult, _navReports);
+  } else if (s.view === 'tx-detail') {
+    const block = _navReports.find(function(r) {
+      return r.block_header && r.block_header.block_hash === s.blockHash;
+    });
+    if (block) renderTxDetailFromBlock(s.txid, blockResult, block, _navReports);
+  }
+});
 
 /* ---- block list ---- */
 
@@ -2075,7 +2121,7 @@ function buildBlockCard(block, container, reports) {
     card.appendChild(rowWeight);
   }
 
-  card.addEventListener('click', () => renderBlockDetail(block, container, reports));
+  card.addEventListener('click', () => navBlockDetail(block, reports));
   return card;
 }
 
@@ -2121,9 +2167,7 @@ function renderBlockDetail(block, container, allBlocks) {
   const detailHeader = el('div', 'block-detail-header');
   const backBtn = el('button', 'back-btn');
   backBtn.textContent = 'Back to blocks';
-  backBtn.addEventListener('click', () => {
-    renderBlockList(allBlocks, container);
-  });
+  backBtn.addEventListener('click', () => history.back());
   detailHeader.appendChild(backBtn);
 
   const hTitle = el('h2');
@@ -2405,7 +2449,7 @@ function buildBlockTxTable(txs, container, block, allBlocks) {
 
     if (container && block && allBlocks) {
       row.addEventListener('click', () => {
-        renderTxDetailFromBlock(tx.txid, container, block, allBlocks);
+        navTxDetail(tx.txid, block, allBlocks);
       });
     }
 
@@ -2427,7 +2471,7 @@ function renderTxDetailFromBlock(txid, container, block, allBlocks) {
 
   const backToBlock = el('button', 'back-btn');
   backToBlock.textContent = '← Block';
-  backToBlock.addEventListener('click', () => renderBlockDetail(block, container, allBlocks));
+  backToBlock.addEventListener('click', () => history.back());
   navBar.appendChild(backToBlock);
 
   const navTitle = el('span', 'mono text-dim');
