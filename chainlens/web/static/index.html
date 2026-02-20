@@ -17,8 +17,8 @@
   --text:      #e6edf3;
   --text-muted:#8b949e;
   --text-dim:  #6e7681;
-  --accent:    #58a6ff;
-  --accent-dim:#1f6feb;
+  --accent:    #f0a500;
+  --accent-dim:#2a1f00;
   --green:     #3fb950;
   --green-dim: #0f3d1a;
   --orange:    #d29922;
@@ -172,9 +172,9 @@ textarea { min-height: 140px; }
 .btn-primary {
   background: var(--accent-dim);
   color: var(--accent);
-  border-color: #1f6feb;
+  border-color: var(--accent);
 }
-.btn-primary:hover { background: #163257; }
+.btn-primary:hover { background: #3d2c00; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .btn-secondary {
@@ -498,6 +498,22 @@ tbody td {
   display: block;
 }
 
+/* ---- raw fields toggle ---- */
+.raw-toggle-row {
+  margin-top: 10px;
+  text-align: right;
+}
+.raw-toggle-btn {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 4px 2px;
+  transition: color 0.15s;
+}
+.raw-toggle-btn:hover { color: var(--accent); }
+
 /* ---- segwit savings ---- */
 .savings-grid {
   display: grid;
@@ -531,6 +547,114 @@ tbody td {
   background: var(--green);
   border-radius: 4px;
   transition: width 0.5s ease;
+}
+
+/* ---- fee proportion bar ---- */
+.fee-bar-wrap {
+  margin-top: 16px;
+}
+
+.fee-bar-track {
+  display: flex;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border2);
+}
+
+.fee-bar-outputs {
+  background: var(--green);
+  height: 100%;
+  transition: width 0.4s ease;
+  min-width: 2px;
+}
+
+.fee-bar-fee {
+  background: var(--orange);
+  height: 100%;
+  transition: width 0.4s ease;
+  min-width: 2px;
+}
+
+.fee-bar-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+}
+
+.fee-bar-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fee-bar-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* ---- story strip ---- */
+.story-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 800px) {
+  .story-strip { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .story-strip { grid-template-columns: 1fr; }
+}
+
+.story-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.story-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.story-title {
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.story-body {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.story-body strong {
+  color: var(--text);
+  font-weight: 600;
 }
 
 /* ---- block grid ---- */
@@ -1108,6 +1232,9 @@ function renderTxReport(r, container) {
   idSection.appendChild(idBody);
   container.appendChild(idSection);
 
+  // --- story section ---
+  container.appendChild(buildStorySection(r));
+
   // --- warnings ---
   if (r.warnings && r.warnings.length > 0) {
     const wSection = el('div', 'section mb-16');
@@ -1143,7 +1270,7 @@ function renderTxReport(r, container) {
     { label: 'Fee Rate',  value: formatFeeRate(r.fee_rate_sat_vb), cls: '',       tip: 'Fee per virtual byte (sat/vB). Miners prioritize higher fee rates. ~1 sat/vB is cheap; >50 sat/vB is urgent.' },
     { label: 'Size',      value: r.size_bytes + ' B',              cls: '',       tip: 'Raw serialized size in bytes including all witness data.' },
     { label: 'Weight',    value: r.weight + ' WU',                 cls: '',       tip: 'Weight Units (WU). SegWit witness data counts 1 WU/byte; everything else counts 4 WU/byte. Max block: 4,000,000 WU.' },
-    { label: 'vBytes',    value: r.vbytes + ' vB',                 cls: '',       tip: 'Virtual bytes = weight ÷ 4. The "effective size" used to calculate fees. SegWit txs have lower vBytes than raw size.' },
+    { label: 'vBytes',    value: r.vbytes + ' vB',                 cls: '',       tip: 'Virtual bytes = weight / 4. The "effective size" used to calculate fees. SegWit txs have lower vBytes than raw size.' },
     { label: 'Version',   value: r.version,                        cls: '',       tip: 'Transaction format version. Version 1 is the original; version 2 enables relative timelocks (BIP68).' },
     { label: 'Inputs',    value: r.vin.length,                     cls: 'accent', tip: 'Number of inputs. Each input spends a previous unspent output (UTXO) — the "source" of the funds.' },
     { label: 'Outputs',   value: r.vout.length,                    cls: 'accent', tip: 'Number of outputs. Each output creates a new UTXO that can be spent by a future transaction.' },
@@ -1173,6 +1300,11 @@ function renderTxReport(r, container) {
     ltRow.dataset.tip = 'Locktime prevents the transaction from being mined before a certain block height or Unix timestamp. "block" means a minimum block number; "time" means a minimum Unix timestamp.';
     ltRow.textContent = 'Locktime: ' + r.locktime_type + ' = ' + r.locktime_value;
     statsBody.appendChild(ltRow);
+  }
+
+  // fee proportion bar
+  if (r.total_input_sats > 0) {
+    statsBody.appendChild(buildFeeBar(r));
   }
 
   statsSection.appendChild(statsBody);
@@ -1213,6 +1345,159 @@ function renderTxReport(r, container) {
   voutBody.appendChild(buildOutputsTable(r.vout));
   voutSection.appendChild(voutBody);
   container.appendChild(voutSection);
+}
+
+/* ---------- STORY SECTION ---------- */
+
+function buildStorySection(r) {
+  const strip = el('div', 'story-strip');
+
+  // --- card 1: WHAT HAPPENED ---
+  const inputWord  = r.vin.length === 1 ? 'input' : 'inputs';
+  const outputWord = r.vout.length === 1 ? 'output' : 'outputs';
+  let card1Body;
+  if (r.segwit) {
+    card1Body = 'A SegWit Bitcoin transaction moved value across '
+      + r.vin.length + ' ' + inputWord + ' and created '
+      + r.vout.length + ' ' + outputWord + '.';
+  } else {
+    card1Body = 'A legacy Bitcoin transaction spent '
+      + r.vin.length + ' ' + inputWord + ' and created '
+      + r.vout.length + ' ' + outputWord + '.';
+  }
+  card1Body += ' Version ' + r.version + ' · Confirmed once included in a block.';
+  strip.appendChild(buildStoryCard(1, 'WHAT HAPPENED', card1Body));
+
+  // --- card 2: WHO PAID WHOM ---
+  const inputWord2 = r.vin.length === 1 ? 'address' : 'addresses';
+  const outputWord2 = r.vout.length === 1 ? 'output' : 'outputs';
+  let card2Body = r.vin.length + ' ' + inputWord2
+    + ' sent a total of ' + formatAmount(r.total_input_sats) + '. '
+    + r.vout.length + ' ' + outputWord2 + ' created';
+
+  // find largest non-OP_RETURN output by value
+  let biggestOut = null;
+  for (let i = 0; i < r.vout.length; i++) {
+    const o = r.vout[i];
+    if (o.script_type === 'op_return') continue;
+    if (!biggestOut || o.value_sats > biggestOut.value_sats) biggestOut = o;
+  }
+  if (biggestOut && biggestOut.address) {
+    card2Body += ' — the largest went to ' + biggestOut.address.slice(0, 12) + '...';
+  }
+  card2Body += '.';
+  strip.appendChild(buildStoryCard(2, 'WHO PAID WHOM', card2Body));
+
+  // --- card 3: WHAT IT COST ---
+  const feePct = r.total_input_sats > 0
+    ? ((r.fee_sats / r.total_input_sats) * 100).toFixed(2)
+    : '0.00';
+  let card3Body = 'Fee: ' + formatAmount(r.fee_sats)
+    + ' (' + formatFeeRate(r.fee_rate_sat_vb) + '). '
+    + 'That is ' + feePct + '% of the total input value.';
+  if (r.segwit && r.segwit_savings && typeof r.segwit_savings.savings_pct === 'number') {
+    card3Body += ' SegWit saved '
+      + r.segwit_savings.savings_pct.toFixed(1)
+      + '% vs a legacy transaction of the same size.';
+  }
+  strip.appendChild(buildStoryCard(3, 'WHAT IT COST', card3Body));
+
+  // --- card 4: IS ANYTHING RISKY ---
+  const warnCodes = (r.warnings || []).map(w => w.code);
+  const hasLocktime = r.locktime_type && r.locktime_type !== 'none';
+  let card4Body = '';
+
+  if (warnCodes.length === 0 && !hasLocktime) {
+    card4Body = 'No issues detected. This looks like a standard transaction.';
+  } else {
+    const lines = [];
+    if (warnCodes.indexOf('HIGH_FEE') !== -1)              lines.push('The fee is unusually high.');
+    if (warnCodes.indexOf('DUST_OUTPUT') !== -1)            lines.push('At least one output is too small to spend (dust).');
+    if (warnCodes.indexOf('RBF_SIGNALING') !== -1)          lines.push('This transaction can be replaced before confirmation.');
+    if (warnCodes.indexOf('UNKNOWN_OUTPUT_SCRIPT') !== -1)  lines.push('An output uses a non-standard script.');
+    if (hasLocktime) {
+      lines.push('Has a timelock — cannot be mined before '
+        + r.locktime_value + ' (' + r.locktime_type + ').');
+    }
+    card4Body = lines.join(' ');
+  }
+  strip.appendChild(buildStoryCard(4, 'IS ANYTHING RISKY', card4Body));
+
+  return strip;
+}
+
+function buildStoryCard(num, title, body) {
+  const card = el('div', 'story-card');
+
+  const numBadge = el('div', 'story-num');
+  numBadge.textContent = String(num);
+  card.appendChild(numBadge);
+
+  const titleEl = el('div', 'story-title');
+  titleEl.textContent = title;
+  card.appendChild(titleEl);
+
+  const bodyEl = el('div', 'story-body');
+  bodyEl.textContent = body;
+  card.appendChild(bodyEl);
+
+  return card;
+}
+
+/* ---------- FEE PROPORTION BAR ---------- */
+
+function buildFeeBar(r) {
+  const totalIn = r.total_input_sats;
+  const feeSats = r.fee_sats;
+  const outSats = r.total_output_sats;
+
+  const outPct = Math.max(0, Math.min(100, (outSats / totalIn) * 100));
+  const feePct = Math.max(0, Math.min(100, (feeSats / totalIn) * 100));
+
+  const wrap = el('div', 'fee-bar-wrap');
+
+  const labelRow = el('div');
+  labelRow.style.cssText = 'font-size:0.6875rem;color:var(--text-dim);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;';
+  labelRow.textContent = 'Input value breakdown';
+  wrap.appendChild(labelRow);
+
+  const track = el('div', 'fee-bar-track');
+
+  const outBar = el('div', 'fee-bar-outputs');
+  outBar.style.width = outPct.toFixed(3) + '%';
+  outBar.title = 'Outputs: ' + outPct.toFixed(2) + '%';
+
+  const feeBar = el('div', 'fee-bar-fee');
+  feeBar.style.width = feePct.toFixed(3) + '%';
+  feeBar.title = 'Fee: ' + feePct.toFixed(2) + '%';
+
+  track.appendChild(outBar);
+  track.appendChild(feeBar);
+  wrap.appendChild(track);
+
+  const legend = el('div', 'fee-bar-legend');
+
+  const outLegend = el('div', 'fee-bar-legend-item');
+  const outDot = el('div', 'fee-bar-legend-dot');
+  outDot.style.background = 'var(--green)';
+  const outText = el('span');
+  outText.textContent = 'Outputs ' + outPct.toFixed(1) + '%';
+  outLegend.appendChild(outDot);
+  outLegend.appendChild(outText);
+
+  const feeLegend = el('div', 'fee-bar-legend-item');
+  const feeDot = el('div', 'fee-bar-legend-dot');
+  feeDot.style.background = 'var(--orange)';
+  const feeText = el('span');
+  feeText.textContent = 'Fee ' + feePct.toFixed(1) + '%';
+  feeLegend.appendChild(feeDot);
+  feeLegend.appendChild(feeText);
+
+  legend.appendChild(outLegend);
+  legend.appendChild(feeLegend);
+  wrap.appendChild(legend);
+
+  return wrap;
 }
 
 /* ---- flow diagram builder ---- */
@@ -1305,8 +1590,8 @@ function buildSegwitSavings(s) {
     ['Witness Bytes',     s.witness_bytes,            'Bytes in the witness section. Each witness byte counts as only 1 WU (discounted), making SegWit transactions cheaper.'],
     ['Non-Witness Bytes', s.non_witness_bytes,         'Bytes outside the witness (version, inputs, outputs, locktime). Each byte counts as 4 WU — full price.'],
     ['Total Bytes',       s.total_bytes,               'Total serialized size of the transaction including all witness data.'],
-    ['Weight (actual)',   s.weight_actual + ' WU',     'Actual weight: non-witness × 4 + witness × 1. Miners use this to fill the 4,000,000 WU block limit.'],
-    ['Weight (legacy)',   s.weight_if_legacy + ' WU',  'What the weight would be without SegWit (total bytes × 4). Higher = more expensive. SegWit discount saves the difference.'],
+    ['Weight (actual)',   s.weight_actual + ' WU',     'Actual weight: non-witness x 4 + witness x 1. Miners use this to fill the 4,000,000 WU block limit.'],
+    ['Weight (legacy)',   s.weight_if_legacy + ' WU',  'What the weight would be without SegWit (total bytes x 4). Higher = more expensive. SegWit discount saves the difference.'],
   ].forEach(([lbl, val, tip]) => {
     const card = el('div', 'stat-card');
     const l = el('div', 'stat-label');
@@ -1349,23 +1634,32 @@ function buildSegwitSavings(s) {
 /* ---- inputs table ---- */
 
 function buildInputsTable(vin) {
+  const outerWrap = el('div');
+
   const wrap = el('div', 'table-wrap');
   const table = el('table');
 
+  // Column indices: 0=#, 1=Type, 2=Amount, 3=Address, 4=Prev TXID:Vout, 5=Sequence(raw), 6=Timelock
+  // Sequence column (index 5) is hidden by default
+  const RAW_COL_IDX = 5;
+
   const thead = el('thead');
   const headRow = el('tr');
-  [
-    ['#',            'Input index in this transaction.'],
-    ['Type',         'Script type — the locking mechanism that was used to lock the funds being spent.'],
-    ['Amount',       'Value of the previous output being spent (in satoshis). Comes from the referenced UTXO.'],
-    ['Address',      'Sender\'s Bitcoin address derived from the locking script of the spent output.'],
+  const headers = [
+    ['#',             'Input index in this transaction.'],
+    ['Type',          'Script type — the locking mechanism that was used to lock the funds being spent.'],
+    ['Amount',        'Value of the previous output being spent (in satoshis). Comes from the referenced UTXO.'],
+    ['Address',       'Sender\'s Bitcoin address derived from the locking script of the spent output.'],
     ['Prev TXID:Vout','The previous transaction ID and output index (vout) that this input is spending.'],
-    ['Sequence',     'Controls Replace-By-Fee (0xFFFFFFFE) and relative timelocks (BIP68). 0xFFFFFFFF = finalized.'],
-    ['Timelock',     'Relative timelock (BIP68): minimum blocks or seconds after the previous output was confirmed before this input is valid.'],
-  ].forEach(([text, tip]) => {
+    ['Sequence',      'Controls Replace-By-Fee (0xFFFFFFFE) and relative timelocks (BIP68). 0xFFFFFFFF = finalized.'],
+    ['Timelock',      'Relative timelock (BIP68): minimum blocks or seconds after the previous output was confirmed before this input is valid.'],
+  ];
+
+  headers.forEach(([text, tip], idx) => {
     const th = el('th');
     th.textContent = text;
     if (tip) th.dataset.tip = tip;
+    if (idx === RAW_COL_IDX) th.style.display = 'none';
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1401,7 +1695,9 @@ function buildInputsTable(vin) {
     tdPrev.appendChild(prevSpan);
     row.appendChild(tdPrev);
 
+    // Sequence — raw field, hidden by default
     const tdSeq = el('td', 'mono');
+    tdSeq.style.display = 'none';
     tdSeq.textContent = '0x' + (inp.sequence >>> 0).toString(16).padStart(8, '0');
     row.appendChild(tdSeq);
 
@@ -1421,27 +1717,55 @@ function buildInputsTable(vin) {
 
   table.appendChild(tbody);
   wrap.appendChild(table);
-  return wrap;
+  outerWrap.appendChild(wrap);
+
+  // raw toggle
+  let rawVisible = false;
+  const toggleRow = el('div', 'raw-toggle-row');
+  const toggleBtn = el('button', 'raw-toggle-btn');
+  toggleBtn.textContent = 'show raw fields ->';
+  toggleBtn.addEventListener('click', () => {
+    rawVisible = !rawVisible;
+    const thCells = headRow.querySelectorAll('th');
+    const allRows = tbody.querySelectorAll('tr');
+    thCells[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
+    allRows.forEach(r => {
+      r.querySelectorAll('td')[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
+    });
+    toggleBtn.textContent = rawVisible ? 'hide raw fields' : 'show raw fields ->';
+  });
+  toggleRow.appendChild(toggleBtn);
+  outerWrap.appendChild(toggleRow);
+
+  return outerWrap;
 }
 
 /* ---- outputs table ---- */
 
 function buildOutputsTable(vout) {
+  const outerWrap = el('div');
+
   const wrap = el('div', 'table-wrap');
   const table = el('table');
 
+  // Column indices: 0=#, 1=Type, 2=Amount, 3=Address, 4=Script(hex)(raw)
+  const RAW_COL_IDX = 4;
+
   const thead = el('thead');
   const headRow = el('tr');
-  [
+  const headers = [
     ['#',           'Output index in this transaction (vout).'],
     ['Type',        'Script type — determines who can spend this output and how.'],
     ['Amount',      'Value locked in this output (in satoshis). This becomes a UTXO anyone with the matching key/script can spend.'],
     ['Address',     'Bitcoin address that can claim this output.'],
     ['Script (hex)','The raw locking script (scriptPubKey) in hexadecimal. Defines the exact conditions required to spend this output.'],
-  ].forEach(([text, tip]) => {
+  ];
+
+  headers.forEach(([text, tip], idx) => {
     const th = el('th');
     th.textContent = text;
     if (tip) th.dataset.tip = tip;
+    if (idx === RAW_COL_IDX) th.style.display = 'none';
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1470,7 +1794,9 @@ function buildOutputsTable(vout) {
     tdAddr.appendChild(addrSpan);
     row.appendChild(tdAddr);
 
+    // Script hex — raw field, hidden by default
     const tdScript = el('td');
+    tdScript.style.display = 'none';
     const scriptSpan = el('span', 'mono truncate');
     const hex = out.script_pubkey_hex || '';
     scriptSpan.textContent = hex.length > 40 ? hex.slice(0, 40) + '...' : hex;
@@ -1483,7 +1809,27 @@ function buildOutputsTable(vout) {
 
   table.appendChild(tbody);
   wrap.appendChild(table);
-  return wrap;
+  outerWrap.appendChild(wrap);
+
+  // raw toggle
+  let rawVisible = false;
+  const toggleRow = el('div', 'raw-toggle-row');
+  const toggleBtn = el('button', 'raw-toggle-btn');
+  toggleBtn.textContent = 'show raw fields ->';
+  toggleBtn.addEventListener('click', () => {
+    rawVisible = !rawVisible;
+    const thCells = headRow.querySelectorAll('th');
+    const allRows = tbody.querySelectorAll('tr');
+    thCells[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
+    allRows.forEach(r => {
+      r.querySelectorAll('td')[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
+    });
+    toggleBtn.textContent = rawVisible ? 'hide raw fields' : 'show raw fields ->';
+  });
+  toggleRow.appendChild(toggleBtn);
+  outerWrap.appendChild(toggleRow);
+
+  return outerWrap;
 }
 
 /* =========================================================
@@ -1607,7 +1953,7 @@ function renderPairList(pairs) {
   sec.appendChild(body);
   blockPairs.appendChild(sec);
 
-  // Single pair → auto-analyze immediately
+  // Single pair -> auto-analyze immediately
   if (pairs.length === 1) analyzeBlockPair(pairs[0][0], pairs[0][1]);
 }
 
@@ -1981,7 +2327,7 @@ function buildBlockTxTable(txs) {
     ['Outputs',  'Number of outputs (new UTXOs being created).'],
     ['Fee',      'Miner fee paid by this transaction in satoshis.'],
     ['Fee Rate', 'Fee per virtual byte (sat/vB). Higher = faster confirmation at the time this block was mined.'],
-    ['vBytes',   'Virtual bytes (weight ÷ 4). The effective size used for fee calculation.'],
+    ['vBytes',   'Virtual bytes (weight / 4). The effective size used for fee calculation.'],
     ['SegWit',   'Whether this transaction uses Segregated Witness, which reduces its effective size and fees.'],
   ].forEach(([text, tip]) => {
     const th = el('th');
