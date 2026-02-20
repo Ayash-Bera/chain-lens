@@ -7,10 +7,20 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 
 	"chainlens/block"
 	"chainlens/tx"
 	"chainlens/types"
+)
+
+// txCache holds the last analyzed block's full transaction reports keyed by txid.
+// Populated on each block analysis request so the /api/tx/{txid} endpoint can
+// serve full vin/vout details without re-parsing files.
+var (
+	txCacheMu sync.RWMutex
+	txCache   = map[string]*types.TxReport{}
 )
 
 // webTxSummary is a stripped-down tx report for the block web API.
@@ -71,6 +81,7 @@ func StartServer(port int) {
 	mux.HandleFunc("/api/health", handleHealth)
 	mux.HandleFunc("/api/analyze/tx", handleAnalyzeTx)
 	mux.HandleFunc("/api/analyze/block", handleAnalyzeBlock)
+	mux.HandleFunc("/api/tx/", handleGetTx)
 	mux.Handle("/fixtures/", http.StripPrefix("/fixtures/", http.FileServer(http.Dir("fixtures"))))
 	mux.HandleFunc("/", handleIndex)
 
@@ -175,6 +186,18 @@ func handleAnalyzeBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Cache full transaction details keyed by txid for /api/tx/{txid} lookups.
+	newCache := make(map[string]*types.TxReport)
+	for ri := range reports {
+		for ti := range reports[ri].Transactions {
+			t := &reports[ri].Transactions[ti]
+			newCache[t.TxID] = t
+		}
+	}
+	txCacheMu.Lock()
+	txCache = newCache
+	txCacheMu.Unlock()
+
 	// Convert to lightweight summaries before sending — full vin/vout arrays
 	// with witness data / ASM make responses balloon to 50-200 MB.
 	webReports := make([]webBlockReport, len(reports))
@@ -189,6 +212,27 @@ func handleAnalyzeBlock(w http.ResponseWriter, r *http.Request) {
 func handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(indexHTML))
+}
+
+func handleGetTx(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	txid := strings.TrimPrefix(r.URL.Path, "/api/tx/")
+	if txid == "" {
+		http.Error(w, "missing txid", http.StatusBadRequest)
+		return
+	}
+	txCacheMu.RLock()
+	tx, ok := txCache[txid]
+	txCacheMu.RUnlock()
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tx)
 }
 
 func writeError(w http.ResponseWriter, code, msg string) {

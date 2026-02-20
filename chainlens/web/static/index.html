@@ -727,6 +727,27 @@ tbody td {
 }
 .back-btn:hover { border-color: var(--accent); color: var(--text); }
 
+/* ---- clickable tx rows ---- */
+tr.tx-row-clickable {
+  cursor: pointer;
+  transition: background 0.1s;
+}
+tr.tx-row-clickable:hover {
+  background: var(--surface2);
+}
+tr.tx-row-clickable:hover .tx-row-arrow {
+  color: var(--accent);
+}
+.tx-row-arrow {
+  color: var(--border);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+  width: 20px;
+  transition: color 0.1s;
+  user-select: none;
+}
+
 /* ---- script type bar chart ---- */
 .bar-chart {
   display: flex;
@@ -2273,7 +2294,7 @@ function renderBlockDetail(block, container, allBlocks) {
     txSection.appendChild(txHeader);
 
     const txBody = el('div', 'section-body');
-    txBody.appendChild(buildBlockTxTable(block.transactions.slice(0, 50)));
+    txBody.appendChild(buildBlockTxTable(block.transactions.slice(0, 50), container, block, allBlocks));
     txSection.appendChild(txBody);
     container.appendChild(txSection);
   }
@@ -2314,7 +2335,7 @@ function buildScriptTypeChart(summary) {
 
 /* ---- block tx list table ---- */
 
-function buildBlockTxTable(txs) {
+function buildBlockTxTable(txs, container, block, allBlocks) {
   const wrap = el('div', 'table-wrap');
   const table = el('table');
 
@@ -2322,13 +2343,14 @@ function buildBlockTxTable(txs) {
   const headRow = el('tr');
   [
     ['#',        'Transaction index within the block. Index 0 is always the coinbase.'],
-    ['TXID',     'Transaction ID — unique hash identifying this transaction. Hover shows the full hash.'],
+    ['TXID',     'Transaction ID — unique hash identifying this transaction. Click to view full details.'],
     ['Inputs',   'Number of inputs (UTXOs being spent).'],
     ['Outputs',  'Number of outputs (new UTXOs being created).'],
     ['Fee',      'Miner fee paid by this transaction in satoshis.'],
     ['Fee Rate', 'Fee per virtual byte (sat/vB). Higher = faster confirmation at the time this block was mined.'],
     ['vBytes',   'Virtual bytes (weight / 4). The effective size used for fee calculation.'],
     ['SegWit',   'Whether this transaction uses Segregated Witness, which reduces its effective size and fees.'],
+    ['',         null],
   ].forEach(([text, tip]) => {
     const th = el('th');
     th.textContent = text;
@@ -2340,7 +2362,7 @@ function buildBlockTxTable(txs) {
 
   const tbody = el('tbody');
   txs.forEach((tx, i) => {
-    const row = el('tr');
+    const row = el('tr', 'tx-row-clickable');
 
     const tdIdx = el('td', 'text-dim');
     tdIdx.textContent = i;
@@ -2377,12 +2399,65 @@ function buildBlockTxTable(txs) {
     tdSW.appendChild(makePill(tx.segwit ? 'true' : 'false'));
     row.appendChild(tdSW);
 
+    const tdArrow = el('td', 'tx-row-arrow');
+    tdArrow.textContent = '›';
+    row.appendChild(tdArrow);
+
+    if (container && block && allBlocks) {
+      row.addEventListener('click', () => {
+        renderTxDetailFromBlock(tx.txid, container, block, allBlocks);
+      });
+    }
+
     tbody.appendChild(row);
   });
 
   table.appendChild(tbody);
   wrap.appendChild(table);
   return wrap;
+}
+
+/* ---- tx detail from block ---- */
+
+function renderTxDetailFromBlock(txid, container, block, allBlocks) {
+  clearEl(container);
+
+  // header with two-level back nav
+  const navBar = el('div', 'block-detail-header');
+
+  const backToBlock = el('button', 'back-btn');
+  backToBlock.textContent = '← Block';
+  backToBlock.addEventListener('click', () => renderBlockDetail(block, container, allBlocks));
+  navBar.appendChild(backToBlock);
+
+  const navTitle = el('span', 'mono text-dim');
+  navTitle.style.cssText = 'font-size:0.8rem;margin-left:12px';
+  navTitle.textContent = truncHash(txid, 12);
+  navBar.appendChild(navTitle);
+
+  const loader = el('div', 'empty-state');
+  loader.textContent = 'Loading transaction…';
+
+  container.appendChild(navBar);
+  container.appendChild(loader);
+
+  // tx content goes in a sub-div so the navBar above is never cleared
+  const txContent = el('div');
+  container.appendChild(txContent);
+
+  fetch('/api/tx/' + txid)
+    .then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .then(r => {
+      container.removeChild(loader);
+      renderTxReport(r, txContent);
+    })
+    .catch(err => {
+      loader.textContent = 'Failed to load transaction: ' + err.message;
+      loader.style.color = 'var(--red)';
+    });
 }
 </script>
 
