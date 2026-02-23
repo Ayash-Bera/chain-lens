@@ -184,10 +184,6 @@ func AnalyzeTx(fixture FixtureInput) (*types.TxReport, error) {
 	for i, code := range warningCodes {
 		warnings[i] = types.Warning{Code: code}
 	}
-	// Ensure warnings is empty array not null
-	if warnings == nil {
-		warnings = []types.Warning{}
-	}
 
 	report := &types.TxReport{
 		Ok:              true,

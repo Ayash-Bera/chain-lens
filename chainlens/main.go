@@ -32,6 +32,11 @@ func main() {
 		}
 	case "--web":
 		port := 3000
+		if p := os.Getenv("PORT"); p != "" {
+			if n, err := strconv.Atoi(p); err == nil {
+				port = n
+			}
+		}
 		for i := 1; i < len(args); i++ {
 			if args[i] == "--port" && i+1 < len(args) {
 				p, err := strconv.Atoi(args[i+1])

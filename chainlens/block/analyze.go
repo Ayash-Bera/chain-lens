@@ -432,9 +432,6 @@ func buildBlockTxReport(rawTx *tx.RawTx, undoTx UndoTx) (*types.TxReport, error)
 	for i, code := range warningCodes {
 		warnings[i] = types.Warning{Code: code}
 	}
-	if warnings == nil {
-		warnings = []types.Warning{}
-	}
 
 	var segwitSavings *types.SegwitSavings
 	if rawTx.IsSegwit {

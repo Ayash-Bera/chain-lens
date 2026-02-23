@@ -2136,7 +2136,8 @@ function navTxDetail(txid, block, allBlocks) {
 }
 
 window.addEventListener('popstate', function(e) {
-  if (!e.state || !_navReports) return;
+  if (!_navReports) return;
+  if (!e.state) { blockResult.style.display = 'none'; return; }
   const s = e.state;
   blockResult.style.display = 'block';
   if (s.view === 'block-list') {
