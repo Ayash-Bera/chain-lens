@@ -1687,6 +1687,7 @@ function buildInputsTable(vin) {
   table.appendChild(thead);
 
   const tbody = el('tbody');
+  const inpDetailRows = [];
   vin.forEach((inp, i) => {
     const row = el('tr');
 
@@ -1734,6 +1735,38 @@ function buildInputsTable(vin) {
     row.appendChild(tdLock);
 
     tbody.appendChild(row);
+
+    // --- expandable raw detail row (hidden until toggle) ---
+    const dRow = document.createElement('tr');
+    dRow.dataset.detail = '1';
+    dRow.style.display = 'none';
+    const dTd = document.createElement('td');
+    dTd.colSpan = headers.length;
+    dTd.style.cssText = 'padding:2px 8px 8px 28px;background:var(--surface2);border-top:none';
+    const dWrap = document.createElement('div');
+    dWrap.style.cssText = 'display:flex;flex-direction:column;gap:3px;font-family:var(--mono);font-size:0.75rem';
+    const addF = (label, value) => {
+      if (value === null || value === undefined || value === '') return;
+      const line = document.createElement('div');
+      line.style.wordBreak = 'break-all';
+      const lbl = document.createElement('span');
+      lbl.style.color = 'var(--text-muted)';
+      lbl.textContent = label + ': ';
+      const val = document.createElement('span');
+      val.textContent = value;
+      line.appendChild(lbl); line.appendChild(val);
+      dWrap.appendChild(line);
+    };
+    addF('script_sig_hex', inp.script_sig_hex || '(empty)');
+    addF('script_asm', inp.script_asm || '(empty)');
+    if (inp.witness && inp.witness.length > 0) {
+      inp.witness.forEach((w, wi) => addF('witness[' + wi + ']', w === '' ? '(empty)' : w));
+    }
+    if (inp.witness_script_asm) addF('witness_script_asm', inp.witness_script_asm);
+    dTd.appendChild(dWrap);
+    dRow.appendChild(dTd);
+    tbody.appendChild(dRow);
+    inpDetailRows.push(dRow);
   });
 
   table.appendChild(tbody);
@@ -1748,11 +1781,12 @@ function buildInputsTable(vin) {
   toggleBtn.addEventListener('click', () => {
     rawVisible = !rawVisible;
     const thCells = headRow.querySelectorAll('th');
-    const allRows = tbody.querySelectorAll('tr');
+    const dataRows = [...tbody.querySelectorAll('tr')].filter(r => !r.dataset.detail);
     thCells[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
-    allRows.forEach(r => {
+    dataRows.forEach(r => {
       r.querySelectorAll('td')[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
     });
+    inpDetailRows.forEach(r => { r.style.display = rawVisible ? '' : 'none'; });
     toggleBtn.textContent = rawVisible ? 'hide raw fields' : 'show raw fields ->';
   });
   toggleRow.appendChild(toggleBtn);
@@ -1793,6 +1827,7 @@ function buildOutputsTable(vout) {
   table.appendChild(thead);
 
   const tbody = el('tbody');
+  const outDetailRows = [];
   vout.forEach(out => {
     const row = el('tr');
 
@@ -1826,6 +1861,39 @@ function buildOutputsTable(vout) {
     row.appendChild(tdScript);
 
     tbody.appendChild(row);
+
+    // --- expandable raw detail row (hidden until toggle) ---
+    const dRow = document.createElement('tr');
+    dRow.dataset.detail = '1';
+    dRow.style.display = 'none';
+    const dTd = document.createElement('td');
+    dTd.colSpan = headers.length;
+    dTd.style.cssText = 'padding:2px 8px 8px 28px;background:var(--surface2);border-top:none';
+    const dWrap = document.createElement('div');
+    dWrap.style.cssText = 'display:flex;flex-direction:column;gap:3px;font-family:var(--mono);font-size:0.75rem';
+    const addF = (label, value) => {
+      if (value === null || value === undefined || value === '') return;
+      const line = document.createElement('div');
+      line.style.wordBreak = 'break-all';
+      const lbl = document.createElement('span');
+      lbl.style.color = 'var(--text-muted)';
+      lbl.textContent = label + ': ';
+      const val = document.createElement('span');
+      val.textContent = value;
+      line.appendChild(lbl); line.appendChild(val);
+      dWrap.appendChild(line);
+    };
+    addF('script_pubkey_hex', out.script_pubkey_hex || '');
+    addF('script_asm', out.script_asm || '');
+    if (out.script_type === 'op_return') {
+      addF('op_return_data_hex', out.op_return_data_hex !== undefined ? (out.op_return_data_hex || '(empty)') : undefined);
+      addF('op_return_data_utf8', out.op_return_data_utf8 !== null && out.op_return_data_utf8 !== undefined ? (out.op_return_data_utf8 || '(empty)') : '(non-UTF8 binary)');
+      addF('op_return_protocol', out.op_return_protocol || '');
+    }
+    dTd.appendChild(dWrap);
+    dRow.appendChild(dTd);
+    tbody.appendChild(dRow);
+    outDetailRows.push(dRow);
   });
 
   table.appendChild(tbody);
@@ -1840,11 +1908,12 @@ function buildOutputsTable(vout) {
   toggleBtn.addEventListener('click', () => {
     rawVisible = !rawVisible;
     const thCells = headRow.querySelectorAll('th');
-    const allRows = tbody.querySelectorAll('tr');
+    const dataRows = [...tbody.querySelectorAll('tr')].filter(r => !r.dataset.detail);
     thCells[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
-    allRows.forEach(r => {
+    dataRows.forEach(r => {
       r.querySelectorAll('td')[RAW_COL_IDX].style.display = rawVisible ? '' : 'none';
     });
+    outDetailRows.forEach(r => { r.style.display = rawVisible ? '' : 'none'; });
     toggleBtn.textContent = rawVisible ? 'hide raw fields' : 'show raw fields ->';
   });
   toggleRow.appendChild(toggleBtn);

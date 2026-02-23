@@ -79,6 +79,7 @@ func StartServer(port int) {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/health", handleHealth)
+	mux.HandleFunc("/api/analyze", handleAnalyzeTx)
 	mux.HandleFunc("/api/analyze/tx", handleAnalyzeTx)
 	mux.HandleFunc("/api/analyze/block", handleAnalyzeBlock)
 	mux.HandleFunc("/api/tx/", handleGetTx)
